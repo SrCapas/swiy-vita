@@ -1,0 +1,26 @@
+[
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "    if (ch >= 0 && off == chan_base[ch] && (v & 0x100)) hle_dma_kick(c, ch);\n",
+  "new": "    if (ch >= 0 && off == chan_base[ch]) {\n        dma_held &= ~(1u << ch);\n        if (!(v & 0x100)) { if (drain_stalled == ch) drain_stalled = -1; }   /* STR cleared: the channel is stopped */\n        else if (R(0xF590) & 0x10000u) dma_held |= 1u << ch;                 /* D_ENABLEW.CPND: starts at the release */\n        else hle_dma_kick(c, ch);\n    } else if (off == 0xF590 && !(v & 0x10000u)) {\n        for (int k = 0; k < 10 && dma_held; k++)\n            if (dma_held & (1u << k)) { dma_held &= ~(1u << k); hle_dma_kick(c, k); }\n    }\n",
+  "why": "The engine sets VIF1 CHCR.STR while the DMAC is suspended (00632a80 .. 00632af0) and writes MADR / TADR after it (006334e8..00633504); the core started the transfer at once with the old addresses. A channel stopped by clearing STR (0063311c, 00625550) must not go on at the next MFIFO write either."
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "static int drain_stalled = -1;                       /* the drain channel waiting at D_STADR, -1 = none */\n",
+  "new": "static int drain_stalled = -1;                       /* the drain channel waiting at D_STADR, -1 = none */\nstatic uint32_t dma_held;                            /* channels whose STR was set while the DMAC was suspended */\n",
+  "why": "State of the edit above."
+ },
+ {
+  "file": "hle/core/hle_sce.c",
+  "old": "    d[1] = 0x73;\n",
+  "new": "    d[1] = 0x79;                                              /* DualShock 2, pressure mode: 18 bytes of data */\n    static const uint8_t press[12] = {5, 7, 4, 6, 12, 13, 14, 15, 10, 11, 8, 9};   /* the button bit of d[8 + i]: right,\n        left, up, down, triangle, circle, cross, square, L1, R1, L2, R2 */\n    for (int i = 0; i < 12; i++) d[8 + i] = (pad_buttons >> press[i]) & 1 ? 0 : 0xFF;\n",
+  "why": "The game wants the DualShock 2 in pressure mode (ID 0x79, 12 pressure bytes, table at 0078c670); the controls behind hle_plat_pad_read are digital on the PC and on the Vita, so a pressed button reads 0xFF."
+ },
+ {
+  "file": "hle/core/hle_sce.c",
+  "old": "HLE_SCE(scePadInfoPressMode) { RET(0); }                                     /* scePadInfoPressMode: no pressure mode */\n",
+  "new": "HLE_SCE(scePadInfoPressMode) { RET(ARG(0) == 0 && ARG(1) == 0); }             /* scePadInfoPressMode: the DualShock 2 has it */\n",
+  "why": "Agrees with the ID above; the game enters pressure mode only if this answers 1 (0074dd00)."
+ }
+]

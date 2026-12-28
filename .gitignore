@@ -1,0 +1,9 @@
+# Arquivos do jogo e tudo o que deriva deles ficam so na sua maquina
+/input/
+/out/
+/build/
+/toolchain/
+/third_party/
+__pycache__/
+/custom/*
+!/custom/README.md

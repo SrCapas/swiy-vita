@@ -1,0 +1,50 @@
+[
+    {
+        "file":  "hle/core/hle_disc.c",
+        "old":  "    DUNLOCK();\n    return ok;\n}\n\n/* hle_disc_read_lsn for an asynchronous",
+        "new":  "    DUNLOCK();\n    if (hle_pack_disc_read) hle_pack_disc_read(lsn, nsect, dst);\n    return ok;\n}\n\n/* hle_disc_read_lsn for an asynchronous",
+        "why":  "(scarface pack) what the pack lays over the disc\u0027s data"
+    },
+    {
+        "file":  "hle/core/hle_disc.c",
+        "old":  "    DUNLOCK();\n    return ok;\n}\n\nvoid hle_disc_report(void)",
+        "new":  "    DUNLOCK();\n    if (hle_pack_disc_read) hle_pack_disc_read(lsn, nsect, dst);\n    return ok;\n}\n\nvoid hle_disc_report(void)",
+        "why":  "(scarface pack) what the pack lays over the disc\u0027s data"
+    },
+    {
+        "file":  "hle/core/hle_disc.c",
+        "old":  "int hle_disc_read_lsn(uint32_t lsn, uint32_t nsect, void *dst)\n{",
+        "new":  "void hle_pack_disc_read(uint32_t lsn, uint32_t nsect, uint8_t *dst) __attribute__((weak));\nint hle_disc_read_lsn(uint32_t lsn, uint32_t nsect, void *dst)\n{",
+        "why":  "(scarface pack) what the pack lays over the disc\u0027s data"
+    },
+    {
+        "file":  "hle/vita/hle_vita_pad.c",
+        "old":  "else if (!strcmp(a, \"--overlay\")) hle_vita_overlay_on = atoi(v) != 0;",
+        "new":  "else if (!strcmp(a, \"--overlay\")) { hle_vita_overlay_on = atoi(v) \u003e 0; overlay_never = atoi(v) \u003c 0; }",
+        "why":  "(scarface pack) --overlay -1: no numbers on the screen, not by a touch either; the log goes on"
+    },
+    {
+        "file":  "hle/vita/hle_vita_pad.c",
+        "old":  "static int mark_opt = -1;\n",
+        "new":  "static int mark_opt = -1, overlay_never;\n",
+        "why":  "(scarface pack) the same"
+    },
+    {
+        "file":  "hle/vita/hle_vita_pad.c",
+        "old":  "    if (!live_on || panel[0].w \u003c= 0) return;",
+        "new":  "    if (!live_on || overlay_never || panel[0].w \u003c= 0) return;",
+        "why":  "(scarface pack) the same"
+    },
+    {
+        "file":  "hle/vita/hle_vita_life.c",
+        "old":  "#define VITA_SAVES_DIR \"ux0:data/ps2rc-saves/\" HLE_PACK_NAME",
+        "new":  "#define VITA_SAVES_DIR VITA_DATA_DIR \"/saves\"",
+        "why":  "(scarface pack) one folder for everything: ux0:data/scarfacewiy"
+    },
+    {
+        "file":  "hle/vita/hle_vita.c",
+        "old":  "    sceIoMkdir(\"ux0:data/ps2rc\", 0777);                       /* the data folder and its card, if missing */\n    sceIoMkdir(VITA_DATA_DIR, 0777);",
+        "new":  "    {   /* the folder of the first test versions gets the new name (nothing is copied); not when the new one is there already */\n        SceIoStat st;\n        if (sceIoGetstat(VITA_DATA_DIR, \u0026st) \u003c 0 \u0026\u0026 sceIoRename(\"ux0:data/ps2rc/\" HLE_PACK_NAME, VITA_DATA_DIR) \u003e= 0)\n            sceIoRename(\"ux0:data/ps2rc-saves/\" HLE_PACK_NAME, VITA_DATA_DIR \"/saves\");\n    }\n    sceIoMkdir(VITA_DATA_DIR, 0777);",
+        "why":  "(scarface pack) ux0:data/ps2rc/\u003cpack\u003e becomes ux0:data/scarfacewiy"
+    }
+]

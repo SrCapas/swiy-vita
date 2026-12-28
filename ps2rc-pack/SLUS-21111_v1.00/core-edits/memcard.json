@@ -1,0 +1,14 @@
+[
+  {
+    "file": "hle/core/hle_memcard.c",
+    "why": "The game opens each of its four saves for reading and writing when it only looks at them (X at the title): the file was copied at once and put back by three renames at the end, 37 to 410 ms each on the Vita with nothing moving. The copy now waits for the first write; a save that is written is kept as safely as before.",
+    "old": "                if (fh[fd].wr) {\n                    if (stage_begin(nd, !create) < 0) {",
+    "new": "                if (fh[fd].wr && create) {\n                    if (stage_begin(nd, 0) < 0) {"
+  },
+  {
+    "file": "hle/core/hle_memcard.c",
+    "why": "The game opens each of its four saves for reading and writing when it only looks at them (X at the title): the file was copied at once and put back by three renames at the end, 37 to 410 ms each on the Vita with nothing moving. The copy now waits for the first write; a save that is written is kept as safely as before.",
+    "old": "    if (!fd_valid(fd) || !fh[fd].wr || !fh[fd].staged || size < 0) { mc_end(c, MCF_WRITE, MC_DENIED, 0); return; }\n    McHandle *h = &fh[fd];\n",
+    "new": "    if (!fd_valid(fd) || !fh[fd].wr || size < 0) { mc_end(c, MCF_WRITE, MC_DENIED, 0); return; }\n    McHandle *h = &fh[fd];\n    if (!h->staged && size) {                              /* an existing file, not written before: its copy now */\n        if (stage_begin(h->node, 1) < 0) { LOG(\"memcard: cannot stage a write of %s\\n\", ps2_path(h->node)); mc_end(c, MCF_WRITE, MC_FULL, 0); return; }\n        h->staged = 1;\n    }\n"
+  }
+]

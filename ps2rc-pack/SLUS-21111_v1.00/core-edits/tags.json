@@ -1,0 +1,20 @@
+[
+ {
+  "file": "hle/core/hle_sched.c",
+  "old": "    HleThread *t = hle_cur;\n    R5900Ctx *c = &t->c;\n    VLOG(\"thread %d starts",
+  "new": "    HleThread *t = hle_cur;\n    R5900Ctx *c = &t->c;\n#ifdef SCAR_TAGS\n    scar_tag_new();\n#endif\n    VLOG(\"thread %d starts",
+  "why": "(scarface pack, measuring build only: src/scar_tag.h) a new host stack gets a side stack of its own"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "old": "    hle_plat_ctx_swap(&o->hc, &n->hc);\n    hle_pz_game = zone;\n",
+  "new": "#ifdef SCAR_TAGS\n    uint32_t *tag = scar_tag;\n#endif\n    hle_plat_ctx_swap(&o->hc, &n->hc);\n#ifdef SCAR_TAGS\n    scar_tag = tag;\n#endif\n    hle_pz_game = zone;\n",
+  "why": "(measuring build only) the side stack follows the guest thread, like the zone"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "old": "HleThread *hle_cur;\n",
+  "new": "#ifdef SCAR_TAGS\n#include \"scar_tag.h\"\n#endif\nHleThread *hle_cur;\n",
+  "why": "(measuring build only) the declarations of the two edits above"
+ }
+]

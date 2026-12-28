@@ -1,0 +1,80 @@
+[
+ {
+  "file": "hle/core/hle.h",
+  "old": "extern int hle_pack_gfx_ref;",
+  "new": "/* (scarface pack) the pack's VIF / GIF model. hle_pack_gfx_held: 1 while channel ch's VIF is stalled - the pack keeps what\n   it was handed, the channel keeps STR set and its chain goes on after a register write that ends the stall.\n   hle_pack_gfx_reg: an access to 0x10000000 + off, off 0x3000-0x3FFF (GIF, VIF0, VIF1); 1 = handled by the pack.\n   hle_pack_gfx_read: VIF1 DMA towards memory (CHCR.DIR = 0): fill n quadwords from the GS; 0 = nothing to deliver */\nint hle_pack_gfx_held(int ch) __attribute__((weak));\nint hle_pack_gfx_reg(int write, uint32_t off, uint32_t *v) __attribute__((weak));\nint hle_pack_gfx_read(int ch, uint8_t *dst, uint32_t n) __attribute__((weak));\nextern int hle_pack_gfx_ref;",
+  "why": "declares the three optional pack functions the other edits call (weak: other packs are unchanged)"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "static unsigned unknown_logged;",
+  "new": "static unsigned unknown_logged;\nstatic int gfx_wait[10], chain_over[10];             /* (scarface pack) channel held by a stalled VIF: 1 chain, 2 normal\n                                                        mode; chain_over: its last tag has already been sent */\nstatic int gfx_held(int ch) { return ch < 2 && hle_pack_gfx_held && hle_pack_gfx_held(ch); }",
+  "why": "state of a DMA channel whose VIF is stalled"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "    if (c && !hle_in_intr) hle_safe_point(c, 50);\n    return 1;",
+  "new": "    if (c && !hle_in_intr) hle_safe_point(c, 50);\n    for (int i = 0; i < 2; i++)                      /* (scarface pack) a held channel in D_PCR is not complete */\n        if (gfx_wait[i] && (R(0xE020) >> i & 1)) return 0;\n    return 1;",
+  "why": "BC0F / BC0T polls must not see a transfer held by a VIF stall as complete"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "    int guard = 0, end = 0;\n    while (!end && guard++ < 100000) {\n        if (mfifo) tadr = ring(tadr);",
+  "new": "    int guard = 0, end = 0;\n    if (gfx_held(ch)) { gfx_wait[ch] = 1; return 0; }          /* (scarface pack) the VIF is stalled */\n    if (chain_over[ch]) { chain_over[ch] = 0; return 1; }\n    while (!end && guard++ < 100000) {\n        if (mfifo) tadr = ring(tadr);",
+  "why": "a chain does not start or go on while its VIF is stalled"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "            hle_pack_gfx_ref = 0;\n        }\n        if ((tag >> 31) & 1 && (chcr & 0x80)) end = 1;                             /* IRQ bit with TIE */\n    }",
+  "new": "            hle_pack_gfx_ref = 0;\n        }\n        if ((tag >> 31) & 1 && (chcr & 0x80)) end = 1;                             /* IRQ bit with TIE */\n        if (gfx_held(ch)) {                            /* (scarface pack) stalled by this tag's data: go on after it */\n            R(b + 0x30) = tadr;\n            R(b + 0x10) = madr;\n            R(b) = (chcr & 0xFFFFu) | lasttag;\n            chain_over[ch] = end;\n            gfx_wait[ch] = 1;\n            return 0;\n        }\n    }",
+  "why": "a VIF code with the interrupt bit stops the chain there: the game's handler starts a GIF list that must come before the rest"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "/* debug (host): a pack's instruction counter read around each kick",
+  "new": "/* (scarface pack) the stall of channel ch's VIF may have ended: the rest of its transfer */\nstatic void gfx_resume(int ch)\n{\n    if (!gfx_wait[ch] || gfx_held(ch)) return;\n    int kind = gfx_wait[ch];\n    gfx_wait[ch] = 0;\n    if (kind == 1) {\n        int stall = ch == stall_drain() && stall_source() >= 0, mf = ch == mfifo_drain();\n        uint32_t limit = mf ? ring(R(0xD010)) : R(0xE060);\n        if (!chain_walk(ch, stall && !mf, limit, mf)) {\n            if (!gfx_wait[ch]) drain_stalled = ch;\n            return;\n        }\n        if (drain_stalled == ch) drain_stalled = -1;\n    }\n    dma_finish(ch);\n}\n\n/* debug (host): a pack's instruction counter read around each kick",
+  "why": "resumes a held channel after FBRST.STC"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "        if (!chain_walk(ch, stall && !mf, mf ? ring(R(0xD010)) : R(0xE060), mf)) {\n",
+  "new": "        chain_over[ch] = gfx_wait[ch] = 0;\n        if (!chain_walk(ch, stall && !mf, mf ? ring(R(0xD010)) : R(0xE060), mf)) {\n            if (gfx_wait[ch]) return;                /* (scarface pack) held by its VIF, not by stall control */\n",
+  "why": "keeps VIF stalls apart from DMA stall control"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "        if (ch <= 2 && qwc) gfx_out(ch, NULL, madr, qwc, 0);",
+  "new": "        if (ch == 1 && !(chcr & 1) && hle_pack_gfx_read) {     /* (scarface pack) VIF1 -> memory: GS read-back */\n            for (uint32_t i = 0; i < qwc; i++) {\n                uint8_t *q = dma_qw(madr + 16 * i);\n                if (!q) continue;\n                hle_ram_writing(q, 16);\n                if (!hle_pack_gfx_read(ch, q, 1)) break;\n                hle_ram_wrote(q, 16);\n            }\n        } else\n        if (ch <= 2 && qwc) gfx_out(ch, NULL, madr, qwc, 0);",
+  "why": "DMA from the GS to memory was fed to the VIF as if it were commands"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "        if (ch == 1) path3_masked = gif_fifo_parked = 0;\n    }",
+  "new": "        if (ch == 1) path3_masked = gif_fifo_parked = 0;\n        if (gfx_held(ch)) {                          /* (scarface pack) STR stays set until the stall ends */\n            R(b + 0x10) = madr;\n            R(b + 0x20) = 0;\n            gfx_wait[ch] = 2;\n            return;\n        }\n    }",
+  "why": "the same hold for a normal-mode transfer"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "static uint32_t eereg_read(uint32_t off)\n{\n",
+  "new": "static uint32_t eereg_read(uint32_t off)\n{\n    if ((off & 0xF000) == 0x3000 && hle_pack_gfx_reg) {        /* (scarface pack) GIF, VIF0, VIF1 */\n        uint32_t v = 0;\n        if (hle_pack_gfx_reg(0, off, &v)) return v;\n    }\n",
+  "why": "VIF1_MARK / STAT / CODE and GIF_STAT come from the pack's model"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "static void eereg_write(R5900Ctx *c, uint32_t off, uint32_t v)\n{\n",
+  "new": "static void eereg_write(R5900Ctx *c, uint32_t off, uint32_t v)\n{\n    if ((off & 0xF000) == 0x3000 && hle_pack_gfx_reg && hle_pack_gfx_reg(1, off, &v)) {    /* (scarface pack) */\n        R(off) = v;\n        gfx_resume(0);                               /* FBRST.STC / RST end a stall */\n        gfx_resume(1);\n        return;\n    }\n    if ((off == 0x8000 || off == 0x9000) && !(v & 0x100)) gfx_wait[off == 0x9000] = 0;      /* the game stops the channel */\n",
+  "why": "FBRST, ERR, MARK, GIF_CTRL and GIF_MODE reach the pack's model"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "        if (!path3_masked) gif_fifo_parked = 0;\n        return;",
+  "new": "        if (!path3_masked) gif_fifo_parked = 0;\n        if (hle_pack_gfx) hle_pack_gfx(1, NULL, s->b, 1);    /* (scarface pack) */\n        return;",
+  "why": "quadwords stored into the VIF1 FIFO were dropped"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "old": "    if (pa >= 0x10004000u && pa < 0x10008000u) return;",
+  "new": "    if (pa >= 0x10004000u && pa < 0x10007000u && hle_pack_gfx) {                             /* (scarface pack) */\n        hle_pack_gfx(pa < 0x10005000u ? 0 : 2, NULL, s->b, 1);\n        return;\n    }\n    if (pa >= 0x10004000u && pa < 0x10008000u) return;",
+  "why": "quadwords stored into the VIF0 and GIF FIFOs were dropped"
+ }
+]

@@ -1,0 +1,14 @@
+[
+ {
+  "file": "hle/core/hle_sched.c",
+  "old": "            uint64_t again = ic->r[2].d[0];\n            if (a->used && a->id == id) {\n",
+  "new": "            uint64_t again = ic->r[2].d[0];\n            if (a->used && a->id == id) {\n                /* (scarface pack) virtual time went on inside the handler and the alarm, still in the table with its old time,\n                   was noted as due once more: the slot is released / re-armed below, so that note and its count must go */\n                if (a->pending) { a->pending = 0; n_alarm_pending--; }\n",
+  "why": "n_alarm_pending never went back to 0: pending_work() stayed true and every safe point (each hardware access) walked the whole alarm table 16 times. A quarter of the PC's time in the mansion."
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "old": "        for (int i = 0; i < MAX_ALARMS; i++) {\n            Alarm *a = &alarms[i];\n            if (!a->used || !a->pending) continue;\n",
+  "new": "        for (int i = 0; n_alarm_pending && i < MAX_ALARMS; i++) {\n            Alarm *a = &alarms[i];\n            if (!a->used || !a->pending) continue;\n",
+  "why": "no walk over the 64 alarms when none is due (every VIF1 interrupt did it)"
+ }
+]

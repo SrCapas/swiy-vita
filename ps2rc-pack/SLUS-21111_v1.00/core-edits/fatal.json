@@ -1,0 +1,8 @@
+[
+ {
+  "file": "hle/core/hle_main.c",
+  "old": "    snprintf(r, sizeof r, \"fatal: %s\", buf);\n    hle_set_exit_reason(r);\n    hle_backtrace_dump(c);",
+  "new": "    snprintf(r, sizeof r, \"fatal: %s\", buf);\n    hle_set_exit_reason(r);\n    extern void hle_pack_fatal(R5900Ctx *) __attribute__((weak));\n    if (hle_pack_fatal) hle_pack_fatal(c);\n    hle_backtrace_dump(c);",
+  "why": "(scarface pack) the guest's own chain of calls and its memory, when a run ends by an error"
+ }
+]

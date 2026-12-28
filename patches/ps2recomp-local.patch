@@ -1,0 +1,710 @@
+diff --git a/ps2xRecomp/include/ps2recomp/Emitters/control_flow_emitter.h b/ps2xRecomp/include/ps2recomp/Emitters/control_flow_emitter.h
+index a1ab9a0..25ab13b 100644
+--- a/ps2xRecomp/include/ps2recomp/Emitters/control_flow_emitter.h
++++ b/ps2xRecomp/include/ps2recomp/Emitters/control_flow_emitter.h
+@@ -54,7 +54,7 @@ namespace ps2recomp
+         bool isInternalTarget(uint32_t target) const;
+         std::vector<uint32_t> resolvedLocalIndirectTargets() const;
+ 
+-        std::string delaySlotCode() const;
++        std::string delaySlotCode(const std::string &translated) const;
+         void emitDelaySlot(std::string_view indent);
+         void emitResumeFromDelaySlotEntry();
+         void emitInternalTarget(uint32_t target, uint32_t sourcePc, std::string_view indent);
+diff --git a/ps2xRecomp/include/ps2recomp/pc_publication.h b/ps2xRecomp/include/ps2recomp/pc_publication.h
+new file mode 100644
+index 0000000..d145f26
+--- /dev/null
++++ b/ps2xRecomp/include/ps2recomp/pc_publication.h
+@@ -0,0 +1,71 @@
++#ifndef PS2RECOMP_PC_PUBLICATION_H
++#define PS2RECOMP_PC_PUBLICATION_H
++
++#include "ps2recomp/instructions.h"
++#include "ps2recomp/types.h"
++
++#include <string_view>
++
++namespace ps2recomp
++{
++    // Whether the code generated for an instruction needs ctx->pc (and the delay slot state) up to date.
++    enum class PcPublication
++    {
++        None,     // Only touches guest registers: nothing can observe the PC.
++        SlowPath, // Plain READ*/WRITE*: the PC matters only if the access leaves the RDRAM fast path.
++        Always    // Calls the runtime, may trap, or is not known to be safe.
++    };
++
++    inline PcPublication classifyPcPublication(const Instruction &inst, std::string_view code)
++    {
++        switch (inst.opcode)
++        {
++        case OPCODE_SPECIAL:
++        case OPCODE_MMI:
++        case OPCODE_COP1:
++        case OPCODE_ADDIU:
++        case OPCODE_DADDIU:
++        case OPCODE_SLTI:
++        case OPCODE_SLTIU:
++        case OPCODE_ANDI:
++        case OPCODE_ORI:
++        case OPCODE_XORI:
++        case OPCODE_LUI:
++        case OPCODE_LB:
++        case OPCODE_LBU:
++        case OPCODE_LH:
++        case OPCODE_LHU:
++        case OPCODE_LW:
++        case OPCODE_LWU:
++        case OPCODE_LD:
++        case OPCODE_LQ:
++        case OPCODE_LWC1:
++        case OPCODE_SB:
++        case OPCODE_SH:
++        case OPCODE_SW:
++        case OPCODE_SD:
++        case OPCODE_SQ:
++        case OPCODE_SWC1:
++            break;
++        default:
++            return PcPublication::Always;
++        }
++
++        // Traps, overflow checks, syscalls and MMIO go through the runtime. Comments would swallow the
++        // closing brace that the slow path form adds, so they keep the plain form too.
++        for (const std::string_view marker : {"runtime", "ctx->pc", "delay_slot", "ps2_syscalls", "ps2_stubs",
++                                              "//", "#", "return", "goto"})
++        {
++            if (code.find(marker) != std::string_view::npos)
++            {
++                return PcPublication::Always;
++            }
++        }
++
++        const bool accessesMemory = code.find("READ") != std::string_view::npos ||
++                                    code.find("WRITE") != std::string_view::npos;
++        return accessesMemory ? PcPublication::SlowPath : PcPublication::None;
++    }
++}
++
++#endif // PS2RECOMP_PC_PUBLICATION_H
+diff --git a/ps2xRecomp/src/lib/control_flow_emitter.cpp b/ps2xRecomp/src/lib/control_flow_emitter.cpp
+index d1e68cb..fc57822 100644
+--- a/ps2xRecomp/src/lib/control_flow_emitter.cpp
++++ b/ps2xRecomp/src/lib/control_flow_emitter.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "ps2recomp/control_flow_utils.h"
+ #include "ps2recomp/instructions.h"
++#include "ps2recomp/pc_publication.h"
+ #include "ps2recomp/r5900_decoder.h"
+ #include "ps2_runtime_calls.h"
+ 
+@@ -96,7 +97,7 @@ namespace ps2recomp
+         return targets;
+     }
+ 
+-    std::string ControlFlowEmitter::delaySlotCode() const
++    std::string ControlFlowEmitter::delaySlotCode(const std::string &translated) const
+     {
+         if (!hasRealDelaySlot())
+         {
+@@ -120,7 +121,7 @@ namespace ps2recomp
+             code += " (Delay Slot)\n";
+         }
+ 
+-        code += m_gen.translateInstruction(m_delaySlot);
++        code += translated;
+         return code;
+     }
+ 
+@@ -131,11 +132,27 @@ namespace ps2recomp
+             return;
+         }
+ 
+-        m_ss << fmt::format("{}ctx->pc = 0x{:X}u;\n", indent, delayPc());
+-        m_ss << fmt::format("{}ctx->in_delay_slot = true;\n", indent);
+-        m_ss << fmt::format("{}ctx->branch_pc = 0x{:X}u;\n", indent, branchPc());
++        // Every path out of a branch stores the final ctx->pc after the delay slot, so an instruction that
++        // cannot observe the PC needs none of this state.
++        const std::string translated = m_delaySlotOverride.empty() ? m_gen.translateInstruction(m_delaySlot) : m_delaySlotOverride;
++        const PcPublication publication =
++            m_delaySlotOverride.empty() ? classifyPcPublication(m_delaySlot, translated) : PcPublication::Always;
++        if (publication == PcPublication::Always)
++        {
++            m_ss << fmt::format("{}ctx->pc = 0x{:X}u;\n", indent, delayPc());
++            m_ss << fmt::format("{}ctx->in_delay_slot = true;\n", indent);
++        }
++        if (publication == PcPublication::Always || m_branchInst.opcode == OPCODE_SPECIAL)
++        {
++            // Register jumps always keep it: the scheduler reports it when one reaches pc=0.
++            m_ss << fmt::format("{}ctx->branch_pc = 0x{:X}u;\n", indent, branchPc());
++        }
++        if (publication == PcPublication::SlowPath)
++        {
++            m_ss << fmt::format("{}{{ constexpr Ps2PcAtDelaySlot ps2AccessPc{{0x{:X}u}};\n", indent, delayPc());
++        }
+ 
+-        const std::string code = delaySlotCode();
++        const std::string code = delaySlotCode(translated);
+         std::istringstream lines(code);
+         std::string line;
+         while (std::getline(lines, line))
+@@ -146,7 +163,14 @@ namespace ps2recomp
+             }
+         }
+ 
+-        m_ss << fmt::format("{}ctx->in_delay_slot = false;\n", indent);
++        if (publication == PcPublication::Always)
++        {
++            m_ss << fmt::format("{}ctx->in_delay_slot = false;\n", indent);
++        }
++        else if (publication == PcPublication::SlowPath)
++        {
++            m_ss << indent << "}\n";
++        }
+     }
+ 
+     void ControlFlowEmitter::emitResumeFromDelaySlotEntry()
+diff --git a/ps2xRecomp/src/lib/function_emitter.cpp b/ps2xRecomp/src/lib/function_emitter.cpp
+index 3192e90..969784d 100644
+--- a/ps2xRecomp/src/lib/function_emitter.cpp
++++ b/ps2xRecomp/src/lib/function_emitter.cpp
+@@ -2,6 +2,7 @@
+ #include "ps2recomp/code_generator.h"
+ #include "ps2recomp/gif_dma_kick_analyzer.h"
+ #include "ps2recomp/instructions.h"
++#include "ps2recomp/pc_publication.h"
+ #include "ps2recomp/r5900_decoder.h"
+ #include "ps2recomp/recompiler_reporter.h"
+ #include "ps2recomp/types.h"
+@@ -83,7 +84,7 @@ namespace ps2recomp
+             sanitizedName = nameBuilder.str();
+         }
+ 
+-        ss << "void " << sanitizedName << "(uint8_t* rdram, R5900Context* ctx, PS2Runtime *runtime) {\n";
++        ss << "void " << sanitizedName << "(uint8_t* rdram, R5900Context* PS2_CTX_RESTRICT ctx, PS2Runtime *runtime) {\n";
+         ss << "#ifdef PS2_FUNCTION_LOG_TRACKER\n";
+         ss << "    PS_LOG_ENTRY(\"" << sanitizedName << "\");\n";
+         ss << "#endif\n";
+@@ -108,6 +109,7 @@ namespace ps2recomp
+         for (size_t i = 0; i < instructions.size(); ++i)
+         {
+             const Instruction &inst = instructions[i];
++            const bool startsBlock = i == 0 || lastInstructionWasControlFlow || internalTargets.contains(inst.address);
+             lastInstructionWasControlFlow = inst.hasDelaySlot;
+ 
+             if (internalTargets.contains(inst.address))
+@@ -116,6 +118,26 @@ namespace ps2recomp
+                 ss << "label_" << std::hex << inst.address << std::dec << ":\n";
+             }
+ 
++            if (startsBlock)
++            {
++                // Straight-line length of this block, delay slot included. Empty unless PS2X_COUNT_INSNS is set.
++                size_t blockLength = 0;
++                for (size_t j = i; j < instructions.size(); ++j)
++                {
++                    ++blockLength;
++                    if (instructions[j].hasDelaySlot)
++                    {
++                        blockLength += j + 1 < instructions.size() ? 1u : 0u;
++                        break;
++                    }
++                    if (j + 1 < instructions.size() && internalTargets.contains(instructions[j + 1].address))
++                    {
++                        break;
++                    }
++                }
++                ss << "    PS2_COUNT_INSNS(" << blockLength << "u);\n";
++            }
++
+             if (cg.m_emitInstructionComments)
+             {
+                 ss << "    // 0x" << std::hex << inst.address << ": 0x" << inst.raw << std::dec;
+@@ -200,10 +222,23 @@ namespace ps2recomp
+                         continue;
+                     }
+ 
+-                    ss << "    ctx->pc = 0x" << std::hex << inst.address << "u;\n"
+-                       << std::dec;
+                     const MemoryAccessHint memoryHint = resolveMemoryAccessHint(inst, constantRegisters);
+-                    ss << "    " << cg.translateInstruction(inst, memoryHint);
++                    const std::string code = cg.translateInstruction(inst, memoryHint);
++                    switch (classifyPcPublication(inst, code))
++                    {
++                    case PcPublication::None:
++                        ss << "    " << code;
++                        break;
++                    case PcPublication::SlowPath:
++                        ss << "    { constexpr Ps2PcAt ps2AccessPc{0x" << std::hex << inst.address << std::dec << "u}; "
++                           << code << " }";
++                        break;
++                    case PcPublication::Always:
++                        ss << "    ctx->pc = 0x" << std::hex << inst.address << "u;\n"
++                           << std::dec;
++                        ss << "    " << code;
++                        break;
++                    }
+                     if (inst.isMmio)
+                     {
+                         ss << " // MMIO: 0x" << std::hex << inst.mmioAddress << std::dec;
+diff --git a/ps2xRuntime/cmake/ReleaseMode.cmake b/ps2xRuntime/cmake/ReleaseMode.cmake
+index ea91742..73d3702 100644
+--- a/ps2xRuntime/cmake/ReleaseMode.cmake
++++ b/ps2xRuntime/cmake/ReleaseMode.cmake
+@@ -1,6 +1,7 @@
+ include(CheckIPOSupported)
+ 
+ option(PS2X_ENABLE_LTO "Link Release targets with interprocedural optimization" ON)
++set(PS2X_MSVC_ARCH "AVX2" CACHE STRING "MSVC /arch value for Release targets (use AVX on CPUs without AVX2)")
+ 
+ check_ipo_supported(RESULT IPO_SUPPORTED OUTPUT IPO_ERROR)
+ 
+@@ -19,7 +20,7 @@ function(EnableFastReleaseMode TargetName)
+                 /Zc:inline # remove unreferenced inline
+                 /fp:fast # fast math (graphics friendly)
+                 /DNDEBUG
+-                /arch:AVX2 # Advanced Vector Extensions 2
++                /arch:${PS2X_MSVC_ARCH} # vector extensions
+                 /GS- # Disable Buffer Security Check (faster)
+                 $<$<CXX_COMPILER_ID:MSVC>:/Qspectre-> # Disable Spectre mitigations (faster), cl.exe only: clang-cl rejects it
+             >
+diff --git a/ps2xRuntime/include/ps2_runtime.h b/ps2xRuntime/include/ps2_runtime.h
+index 06d1dc1..dce9d1a 100644
+--- a/ps2xRuntime/include/ps2_runtime.h
++++ b/ps2xRuntime/include/ps2_runtime.h
+@@ -65,6 +65,16 @@ struct alignas(16) R5900Context
+ 
+     // Control registers
+     uint32_t pc;         // Program counter
++
++    // FPU registers (COP1). Kept next to the GPRs: ARM VFP loads only reach 1020 bytes from the base.
++    float f[32];
++    float f_acc;    // FPU accumulator
++    uint32_t fcr31; // Control/status register
++
++    // Delay slot state tracking
++    bool in_delay_slot;
++    uint32_t branch_pc;
++
+     uint64_t insn_count; // Instruction counter
+     uint64_t hi, lo;     // HI/LO registers for mult/div results
+     uint64_t hi1, lo1;   // Secondary HI/LO registers for MULT1/DIV1
+@@ -132,18 +142,9 @@ struct alignas(16) R5900Context
+     uint32_t llbit;
+     uint32_t lladdr;
+ 
+-    // Delay slot state tracking
+-    bool in_delay_slot;
+-    uint32_t branch_pc;
+-
+     // COP2 control registers (VU0 integer + control)
+     uint32_t cop2_ccr[32];
+ 
+-    // FPU registers (COP1)
+-    float f[32];
+-    float f_acc;    // FPU accumulator
+-    uint32_t fcr31; // Control/status register
+-
+     R5900Context()
+     {
+         std::memset(this, 0, sizeof(*this));
+diff --git a/ps2xRuntime/include/ps2_runtime_macros.h b/ps2xRuntime/include/ps2_runtime_macros.h
+index 9d859db..4370aad 100644
+--- a/ps2xRuntime/include/ps2_runtime_macros.h
++++ b/ps2xRuntime/include/ps2_runtime_macros.h
+@@ -272,6 +272,11 @@ inline bool ps2_fall_normal(float a, float b, float r)
+ // of an addition, subtraction or multiplication (Inf or NaN), so this finds those operands as well.
+ inline bool ps2_fnormal(float r)
+ {
++#if defined(PS2X_FAST_FLOAT) && PS2X_FAST_FLOAT
++    // Experimental: host results as they are, so an overflow gives Inf/NaN instead of the PS2 maximum.
++    (void)r;
++    return true;
++#endif
+     return (std::bit_cast<uint32_t>(r) * 2u + 0x01000000u) >= 0x02000000u;
+ }
+ 
+@@ -620,103 +625,118 @@ static inline void Ps2FastWrite128(uint8_t *rdram, uint32_t addr, __m128i value)
+ #define FAST_WRITE64(addr, val) Ps2FastWrite64(rdram, (uint32_t)(addr), (uint64_t)(val))
+ #define FAST_WRITE128(addr, val) Ps2FastWrite128(rdram, (uint32_t)(addr), (val))
+ 
+-#define READ8(addr) ([&]() -> uint8_t {                       \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load8(rdram, ctx, _addr)                   \
+-        : FAST_READ8(_addr); }())
+-
+-#define READ16(addr) ([&]() -> uint16_t {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load16(rdram, ctx, _addr)                  \
+-        : FAST_READ16(_addr); }())
+-
+-#define READ32(addr) ([&]() -> uint32_t {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load32(rdram, ctx, _addr)                  \
+-        : FAST_READ32(_addr); }())
+-
+-#define READ64(addr) ([&]() -> uint64_t {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load64(rdram, ctx, _addr)                  \
+-        : FAST_READ64(_addr); }())
+-
+-#define READ128(addr) ([&]() -> __m128i {                     \
+-    uint32_t _addr = (uint32_t)(addr);                        \
+-    return PS2Runtime::isSpecialAddress(_addr)                \
+-        ? runtime->Load128(rdram, ctx, _addr)                 \
+-        : FAST_READ128(_addr); }())
+-
+-#define WRITE8(addr, val)                                                            \
+-    do                                                                               \
+-    {                                                                                \
+-        uint32_t _addr = (addr);                                                     \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                     \
+-            runtime->Store8(rdram, ctx, _addr, (val));                               \
+-        else                                                                         \
+-        {                                                                            \
+-            ps2TraceGuestWrite(rdram, _addr, 1u, (uint8_t)(val), 0u, "WRITE8", ctx); \
+-            FAST_WRITE8(_addr, (val));                                               \
+-        }                                                                            \
+-    } while (0)
++// Guest memory access. The common case (plain RDRAM, no wrap) is inlined; special addresses and accesses
++// that wrap past the end of RDRAM go through one shared out-of-line function per width. Generated code has
++// hundreds of thousands of these accesses, so keeping the rare path out of line cuts its size by a third.
++#if defined(_MSC_VER)
++#define PS2_MEM_COLD __declspec(noinline) inline
++#define PS2_MEM_HOT __forceinline
++#else
++#define PS2_MEM_COLD __attribute__((noinline, cold)) inline
++#define PS2_MEM_HOT __attribute__((always_inline)) inline
++#endif
+ 
+-#define WRITE16(addr, val)                                                             \
+-    do                                                                                 \
+-    {                                                                                  \
+-        uint32_t _addr = (addr);                                                       \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                       \
+-            runtime->Store16(rdram, ctx, _addr, (val));                                \
+-        else                                                                           \
+-        {                                                                              \
+-            ps2TraceGuestWrite(rdram, _addr, 2u, (uint16_t)(val), 0u, "WRITE16", ctx); \
+-            FAST_WRITE16(_addr, (val));                                                \
+-        }                                                                              \
+-    } while (0)
++// The register file never overlaps guest RAM, so registers need not be read again after every guest store.
++// Only ctx is marked: RDRAM may change under a checkpoint (IOP, DMA) and must still be read again. The runtime
++// gets the running context as an argument, or changes it after the generated function has returned.
++#define PS2_CTX_RESTRICT __restrict
+ 
+-#define WRITE32(addr, val)                                                             \
+-    do                                                                                 \
+-    {                                                                                  \
+-        uint32_t _addr = (addr);                                                       \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                       \
+-            runtime->Store32(rdram, ctx, _addr, (val));                                \
+-        else                                                                           \
+-        {                                                                              \
+-            ps2TraceGuestWrite(rdram, _addr, 4u, (uint32_t)(val), 0u, "WRITE32", ctx); \
+-            FAST_WRITE32(_addr, (val));                                                \
+-        }                                                                              \
+-    } while (0)
++// Measurement only: guest instructions executed, added up once per basic block.
++#if defined(PS2X_COUNT_INSNS)
++inline uint64_t g_ps2InsnCount = 0;
++#define PS2_COUNT_INSNS(n) (void)(g_ps2InsnCount += (n))
++#else
++#define PS2_COUNT_INSNS(n) (void)0
++#endif
+ 
+-#define WRITE64(addr, val)                                                             \
+-    do                                                                                 \
+-    {                                                                                  \
+-        uint32_t _addr = (addr);                                                       \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                       \
+-            runtime->Store64(rdram, ctx, _addr, (val));                                \
+-        else                                                                           \
+-        {                                                                              \
+-            ps2TraceGuestWrite(rdram, _addr, 8u, (uint64_t)(val), 0u, "WRITE64", ctx); \
+-            FAST_WRITE64(_addr, (val));                                                \
+-        }                                                                              \
+-    } while (0)
++// Who publishes ctx->pc for a guest access. Only the slow path can raise an exception or look at it, so
++// generated code declares a local ps2AccessPc with the address, stored on the slow path alone. Code that
++// does not declare one gets the object below, which leaves the context as it is.
++struct Ps2PcInContext
++{
++    void enter(R5900Context *) const {}
++    void leave(R5900Context *) const {}
++};
++struct Ps2PcAt
++{
++    uint32_t pc;
++    void enter(R5900Context *ctx) const { ctx->pc = pc; }
++    void leave(R5900Context *) const {}
++};
++struct Ps2PcAtDelaySlot
++{
++    uint32_t pc;
++    void enter(R5900Context *ctx) const
++    {
++        ctx->pc = pc;
++        ctx->in_delay_slot = true;
++        ctx->branch_pc = pc - 4u;
++    }
++    void leave(R5900Context *ctx) const { ctx->in_delay_slot = false; }
++};
++inline constexpr Ps2PcInContext ps2AccessPc{};
++
++#define PS2_DEFINE_GUEST_ACCESS(BITS, TYPE)                                                                                \
++    PS2_MEM_COLD TYPE Ps2GuestReadSlow##BITS(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t addr)        \
++    {                                                                                                                      \
++        return PS2Runtime::isSpecialAddress(addr) ? runtime->Load##BITS(rdram, ctx, addr)                                  \
++                                                  : Ps2FastRead##BITS(rdram, addr);                                        \
++    }                                                                                                                      \
++    PS2_MEM_COLD void Ps2GuestWriteSlow##BITS(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t addr, TYPE value) \
++    {                                                                                                                      \
++        if (PS2Runtime::isSpecialAddress(addr))                                                                            \
++            runtime->Store##BITS(rdram, ctx, addr, value);                                                                 \
++        else                                                                                                               \
++            Ps2FastWrite##BITS(rdram, addr, value);                                                                        \
++    }                                                                                                                      \
++    template <class Pc> PS2_MEM_HOT TYPE Ps2GuestRead##BITS(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, Pc pc, uint32_t addr)             \
++    {                                                                                                                      \
++        /* Plain RDRAM is by far the common case: one compare. Mirrors, wraps and devices take the slow function. */        \
++        if (addr > PS2_RAM_SIZE - sizeof(TYPE))                                                                            \
++        { \
++            pc.enter(ctx); \
++            const TYPE slowValue = Ps2GuestReadSlow##BITS(rdram, ctx, runtime, addr); \
++            pc.leave(ctx); \
++            return slowValue; \
++        } \
++        TYPE value;                                                                                                        \
++        /* LQ ignores the low 4 bits of the address, see Ps2FastRead128 */                                                 \
++        std::memcpy(&value, rdram + (sizeof(TYPE) == 16u ? (addr & ~0xFu) : addr), sizeof(TYPE));                      \
++        return value;                                                                                                      \
++    }                                                                                                                      \
++    template <class Pc> PS2_MEM_HOT void Ps2GuestWrite##BITS(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, Pc pc, uint32_t addr, TYPE value) \
++    {                                                                                                                      \
++        /* Plain RDRAM is by far the common case: one compare. Mirrors, wraps and devices take the slow function. */        \
++        if (addr > PS2_RAM_SIZE - sizeof(TYPE))                                                                            \
++        {                                                                                                                  \
++            pc.enter(ctx); \
++            Ps2GuestWriteSlow##BITS(rdram, ctx, runtime, addr, value);                                                     \
++            pc.leave(ctx); \
++            return;                                                                                                        \
++        }                                                                                                                  \
++        std::memcpy(rdram + (sizeof(TYPE) == 16u ? (addr & ~0xFu) : addr), &value, sizeof(TYPE));                      \
++    }
+ 
+-#define WRITE128(addr, val)                                                          \
+-    do                                                                               \
+-    {                                                                                \
+-        uint32_t _addr = (addr);                                                     \
+-        __m128i _value = (val);                                                      \
+-        if (PS2Runtime::isSpecialAddress(_addr))                                     \
+-            runtime->Store128(rdram, ctx, _addr, _value);                            \
+-        else                                                                         \
+-        {                                                                            \
+-            const uint64_t _lo = static_cast<uint64_t>(PS2_EXTRACT_EPI64_0(_value)); \
+-            const uint64_t _hi = static_cast<uint64_t>(PS2_EXTRACT_EPI64_1(_value)); \
+-            ps2TraceGuestWrite(rdram, _addr, 16u, _lo, _hi, "WRITE128", ctx);        \
+-            FAST_WRITE128(_addr, _value);                                            \
+-        }                                                                            \
+-    } while (0)
++static_assert(!Ps2IsSpecialAddress(0u) && !Ps2IsSpecialAddress(PS2_RAM_SIZE - 1u), "plain RDRAM must not be special");
++
++PS2_DEFINE_GUEST_ACCESS(8, uint8_t)
++PS2_DEFINE_GUEST_ACCESS(16, uint16_t)
++PS2_DEFINE_GUEST_ACCESS(32, uint32_t)
++PS2_DEFINE_GUEST_ACCESS(64, uint64_t)
++PS2_DEFINE_GUEST_ACCESS(128, __m128i)
++#undef PS2_DEFINE_GUEST_ACCESS
++
++#define READ8(addr) Ps2GuestRead8(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr))
++#define READ16(addr) Ps2GuestRead16(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr))
++#define READ32(addr) Ps2GuestRead32(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr))
++#define READ64(addr) Ps2GuestRead64(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr))
++#define READ128(addr) Ps2GuestRead128(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr))
++
++#define WRITE8(addr, val) Ps2GuestWrite8(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr), (uint8_t)(val))
++#define WRITE16(addr, val) Ps2GuestWrite16(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr), (uint16_t)(val))
++#define WRITE32(addr, val) Ps2GuestWrite32(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr), (uint32_t)(val))
++#define WRITE64(addr, val) Ps2GuestWrite64(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr), (uint64_t)(val))
++#define WRITE128(addr, val) Ps2GuestWrite128(rdram, ctx, runtime, ps2AccessPc, (uint32_t)(addr), (val))
+ 
+ // Packed Compare Greater Than (PCGT)
+ #define PS2_PCGTW(a, b) _mm_cmpgt_epi32((__m128i)(a), (__m128i)(b))
+@@ -1099,11 +1119,48 @@ inline __m128i ps2_qfsrv(__m128i rs, __m128i rt, uint32_t sa)
+ #define PS2_VSQRT(x) sqrtf(x)
+ #define PS2_VRSQRT(x) (1.0f / sqrtf(x))
+ 
++// Scalar GPR access. On 32-bit ARM, moving a value between NEON and the core registers stalls for tens of
++// cycles, so 32/64-bit operations there must not go through a vector register. Results are the same.
++#if !defined(PS2X_SCALAR_GPR)
++#if defined(__arm__) && !defined(__aarch64__)
++#define PS2X_SCALAR_GPR 1
++#else
++#define PS2X_SCALAR_GPR 0
++#endif
++#endif
++
++#define GPR_VEC(ctx_ptr, reg_idx) ((reg_idx == 0) ? _mm_setzero_si128() : ctx_ptr->r[reg_idx])
++
++#if PS2X_SCALAR_GPR
++template <class T>
++static inline T Ps2GprLow(const R5900Context *ctx, int reg)
++{
++    T value;
++    std::memcpy(&value, &ctx->r[reg], sizeof(T));
++    return value;
++}
++
++static inline void Ps2SetGprLow64(R5900Context *ctx, int reg, uint64_t value)
++{
++    if (reg != 0)
++    {
++        std::memcpy(&ctx->r[reg], &value, sizeof(value));
++    }
++}
++
++#define GPR_U32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0U : Ps2GprLow<uint32_t>(ctx_ptr, reg_idx))
++#define GPR_S32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0 : Ps2GprLow<int32_t>(ctx_ptr, reg_idx))
++#define GPR_U64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0ULL : Ps2GprLow<uint64_t>(ctx_ptr, reg_idx))
++#define GPR_S64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0LL : Ps2GprLow<int64_t>(ctx_ptr, reg_idx))
++#define SET_GPR_U32(ctx_ptr, reg_idx, val) Ps2SetGprLow64(ctx_ptr, reg_idx, (uint64_t)(int64_t)(int32_t)(val))
++#define SET_GPR_ZE32(ctx_ptr, reg_idx, val) Ps2SetGprLow64(ctx_ptr, reg_idx, (uint64_t)(uint32_t)(val))
++#define SET_GPR_S32(ctx_ptr, reg_idx, val) Ps2SetGprLow64(ctx_ptr, reg_idx, (uint64_t)(int64_t)(int32_t)(val))
++#define SET_GPR_U64(ctx_ptr, reg_idx, val) Ps2SetGprLow64(ctx_ptr, reg_idx, (uint64_t)(val))
++#else
+ #define GPR_U32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0U : static_cast<uint32_t>(PS2_EXTRACT_EPI32_0(ctx_ptr->r[reg_idx])))
+ #define GPR_S32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0 : PS2_EXTRACT_EPI32_0(ctx_ptr->r[reg_idx]))
+ #define GPR_U64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0ULL : static_cast<uint64_t>(PS2_EXTRACT_EPI64_0(ctx_ptr->r[reg_idx])))
+ #define GPR_S64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0LL : PS2_EXTRACT_EPI64_0(ctx_ptr->r[reg_idx]))
+-#define GPR_VEC(ctx_ptr, reg_idx) ((reg_idx == 0) ? _mm_setzero_si128() : ctx_ptr->r[reg_idx])
+ 
+ static inline void Ps2SetGprLow64(R5900Context *ctx, int reg, __m128i new_low)
+ {
+@@ -1154,6 +1211,7 @@ static inline void Ps2SetGprLow64(R5900Context *ctx, int reg, __m128i new_low)
+             Ps2SetGprLow64(ctx_ptr, reg_idx, _newVal);           \
+         }                                                        \
+     } while (0)
++#endif // PS2X_SCALAR_GPR
+ 
+ #define SET_GPR_S64(ctx_ptr, reg_idx, val) SET_GPR_U64(ctx_ptr, reg_idx, val)
+ 
+diff --git a/ps2xRuntime/include/runtime/ee_scheduler.h b/ps2xRuntime/include/runtime/ee_scheduler.h
+index cfacd16..fb7cb19 100644
+--- a/ps2xRuntime/include/runtime/ee_scheduler.h
++++ b/ps2xRuntime/include/runtime/ee_scheduler.h
+@@ -271,6 +271,16 @@ public:
+     // in its scheduler than in IRX code. One IOP time slice (256 IOP cycles) per batch keeps the
+     // processors within a few microseconds of each other.
+     static constexpr uint64_t kIopBatchEeCycles = 2048ull;
++    // Every guest loop iteration and call is a checkpoint, and a full one advances the timers, the IPU and
++    // DMA. With a batch, checkpoints only add up cycles until this many are due (256 is under 1 us of EE
++    // time). 0 does the full work every time.
++#if defined(PS2X_CHECKPOINT_BATCH)
++    static constexpr uint32_t kCheckpointBatchCycles = PS2X_CHECKPOINT_BATCH;
++#elif defined(__arm__) && !defined(__aarch64__)
++    static constexpr uint32_t kCheckpointBatchCycles = 256u;
++#else
++    static constexpr uint32_t kCheckpointBatchCycles = 0u;
++#endif
+ 
+     explicit EeScheduler(PS2Runtime &runtime);
+     ~EeScheduler();
+@@ -432,6 +442,7 @@ private:
+     bool m_timeSliceExpired = false;
+     bool m_insideInterrupt = false;
+     uint32_t m_pendingEeTimerInterrupts = 0;
++    uint32_t m_batchedCheckpointCycles = 0;
+     uint64_t m_eeCycle = 0;
+     uint64_t m_iopPendingEeCycles = 0;
+     uint64_t m_sliceEndCycle = kDefaultTimeSliceCycles;
+diff --git a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+index bb22474..dfaf04b 100644
+--- a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
++++ b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+@@ -113,6 +113,7 @@ void EeScheduler::reset(uint8_t *rdram, const R5900Context &mainContext)
+     m_insideInterrupt = false;
+     m_pendingEeTimerInterrupts = 0u;
+     m_eeCycle = 0u;
++    m_batchedCheckpointCycles = 0u;
+     m_iopPendingEeCycles = 0u;
+     m_sliceEndCycle = kDefaultTimeSliceCycles;
+     m_stopRequested.store(false, std::memory_order_release);
+@@ -363,6 +364,19 @@ void EeScheduler::postEvent(EeEvent event)
+ 
+ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
+ {
++    if constexpr (kCheckpointBatchCycles != 0u)
++    {
++        m_batchedCheckpointCycles += cycles;
++        // requestStop() also raises m_checkpointPending. A relaxed load is enough to notice it: the full
++        // path below loads it again with acquire before acting on it.
++        if (m_batchedCheckpointCycles < kCheckpointBatchCycles &&
++            !m_checkpointPending.load(std::memory_order_relaxed))
++        {
++            return false;
++        }
++        cycles = m_batchedCheckpointCycles;
++        m_batchedCheckpointCycles = 0u;
++    }
+     advanceGuestCycles(cycles);
+     if (m_iopPendingEeCycles >= kIopBatchEeCycles)
+     {
+@@ -401,6 +415,13 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
+ 
+ void EeScheduler::accountCycles(uint32_t cycles) noexcept
+ {
++    // Include what checkpointDue() has batched, so the IOP really reaches the current EE time.
++    // Kept as a separate step: an idle wait can pass a full 32-bit count, which the sum would overflow.
++    if (m_batchedCheckpointCycles != 0u)
++    {
++        advanceGuestCycles(m_batchedCheckpointCycles);
++        m_batchedCheckpointCycles = 0u;
++    }
+     advanceGuestCycles(cycles);
+     flushIopCycles();
+ }
+diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
+index e60e0ba..7676a63 100644
+--- a/ps2xRuntime/src/lib/ps2_runtime.cpp
++++ b/ps2xRuntime/src/lib/ps2_runtime.cpp
+@@ -111,7 +111,12 @@ namespace
+         bool wrapped = false;
+     };
+ 
++#if defined(__arm__) && !defined(__aarch64__)
++    // Diagnostics only, written on every guest call. Thread-local access is a function call on the Vita.
++    DispatchHistory g_dispatchHistory;
++#else
+     thread_local DispatchHistory g_dispatchHistory;
++#endif
+ 
+     bool computeFileCrc32(const std::string &path, uint32_t &crcOut)
+     {
+@@ -1461,7 +1466,8 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
+         return false;
+     }
+ 
+-    if (!hasFunction(targetPc))
++    uint32_t slot = 0u;
++    if (!generatedFunctionTableSlot(targetPc, slot) || g_ps2RecompiledFunctionTable[slot] == nullptr)
+     {
+         reportMissingFunction(rdram, ctx, targetPc, sourcePc, kind, debugName);
+ 
+@@ -1483,7 +1489,8 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t *rdram,
+         return false;
+     }
+ 
+-    RecompiledFunction targetFn = lookupFunction(targetPc);
++    pushDispatchPc(targetPc);
++    RecompiledFunction targetFn = g_ps2RecompiledFunctionTable[slot];
+     const uint32_t entryPc = ctx->pc;
+     targetFn(rdram, ctx, this);
+ 

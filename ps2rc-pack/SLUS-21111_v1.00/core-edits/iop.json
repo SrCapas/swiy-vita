@@ -1,0 +1,56 @@
+[
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "typedef struct { uint32_t lsn, size; char iso[96], rel[96]; int h; uint32_t reads; uint64_t bytes; } DiscFile;",
+  "new": "typedef struct { uint32_t lsn, size; char iso[96], rel[96]; int h; uint32_t reads; uint64_t bytes;\n                 uint64_t base; /* != 0: the file lies inside the whole image, from this byte */ } DiscFile;",
+  "why": "a map line whose file is the whole image (SOUND/CEMENT/MOVIES.RCF): found by name, read in place, nothing extracted"
+ },
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "static int open_entry(DiscFile *f)\n{\n    if (f->h >= 0) return f->h;\n",
+  "new": "static int whole;                                    /* (defined below) */\nstatic int open_entry(DiscFile *f)\n{\n    if (f->h >= 0) return f->h;\n    if (f->base) return f->h = open_entry(&files[whole]);   /* (its log line and override, once) */\n",
+  "why": "such a file uses the image's own handle (one open file; also right for the slim image and --disc-override DISC.ISO=)"
+ },
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "        if (files[i].lsn == 0) whole = i;\n",
+  "new": "        if (files[i].lsn == 0) whole = i;\n    for (int i = 0; whole >= 0 && i < nfiles; i++)\n        if (i != whole && strcmp(files[i].rel, files[whole].rel) == 0) files[i].base = (uint64_t)files[i].lsn * 2048;\n",
+  "why": "marks the map lines that name the whole image's file; maps without such lines behave as before"
+ },
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "    int64_t r = slim.on && idx == whole ? slim_pread(off, dst, n, 0) : hle_plat_pread(f->h, off, dst, n);\n",
+  "new": "    int64_t r = slim.on && (idx == whole || f->base) ? slim_pread(f->base + off, dst, n, 0) : hle_plat_pread(f->h, f->base + off, dst, n);\n",
+  "why": "reads at the file's place in the image"
+ },
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "        if (f->h < 0) {                                    /* open_entry without its log lines */\n",
+  "new": "        if (f->base && f->h < 0) f->h = files[whole].h;    /* (still -1 before the image's first use) */\n        if (f->h < 0) {                                    /* open_entry without its log lines */\n",
+  "why": "the asynchronous read path: the same shared handle"
+ },
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "                if (strcmp(overrides[i].iso, f->iso) == 0) snprintf(path, sizeof path, \"%s\", overrides[i].path);\n            f->h = hle_plat_open(path);\n",
+  "new": "                if (strcmp(overrides[i].iso, f->base ? files[whole].iso : f->iso) == 0) snprintf(path, sizeof path, \"%s\", overrides[i].path);\n            f->h = hle_plat_open(path);\n            if (f->base) files[whole].h = f->h;\n",
+  "why": "the asynchronous read path: the image's override applies to the files inside it"
+ },
+ {
+  "file": "hle/core/hle_disc.c",
+  "old": "            r = slim.on && f == &files[whole] ? slim_pread(foff, out + (size_t)s * 2048, n, 1)\n                                              : hle_plat_pread(f->h, foff, out + (size_t)s * 2048, n);\n",
+  "new": "            r = slim.on && (f == &files[whole] || f->base) ? slim_pread(f->base + foff, out + (size_t)s * 2048, n, 1)\n                                                           : hle_plat_pread(f->h, f->base + foff, out + (size_t)s * 2048, n);\n",
+  "why": "the asynchronous read path: reads at the file's place in the image"
+ },
+ {
+  "file": "hle/core/hle_iop_rt.h",
+  "old": "extern const HleIopModuleEntry hle_iop_modules[];\n",
+  "new": "extern const HleIopModuleEntry hle_iop_modules[];\n/* for the pack: the IOP runtime, no vblank step in flight (game thread only); NULL before hle_iop_rt_init */\nIopRt *hle_iop_rt_handle(void);\n",
+  "why": "the pack must bind imports before the modules load (clock poll, modload, ENDX), reserve their addresses and answer the game's heap queries; the runtime pointer is static and had no accessor"
+ },
+ {
+  "file": "hle/core/hle_iop_rt.c",
+  "old": "uint32_t hle_iop_rt_heap_alloc(uint32_t size) { if (!rt) return 0; c1_join(1); return iop_rt_heap_alloc(rt, size); }\n",
+  "new": "IopRt *hle_iop_rt_handle(void) { if (rt) c1_join(1); return rt; }\nuint32_t hle_iop_rt_heap_alloc(uint32_t size) { if (!rt) return 0; c1_join(1); return iop_rt_heap_alloc(rt, size); }\n",
+  "why": "the accessor; joins the worker's step first, as the heap calls beside it do"
+ }
+]

@@ -1,0 +1,64 @@
+# SLUS-21111 v1.00 (NTSC-U) - pacote PS2RC. Nao contem dados do jogo.
+# Based on PS2RC by SandstoneDev - https://github.com/SandstoneDev/PS2RC
+format = 1
+
+[id]
+serial = "SLUS-21111"
+version = "1.00"
+region = "NTSC-U"
+boot_elf = "SLUS_211.11"
+psp_title = "Scarface (PS2RC)"
+vita_titleid = "SCRF21111"
+
+[verify]
+system_cnf_boot2 = 'cdrom0:\SLUS_211.11;1'
+elf_size = 7073896
+elf_sha256 = "42404f03867f507b9c86d77b179b0b354d7c775cb955648b7e0b9a91ac3d5781"
+
+[memory]
+# O codigo tem tres faixas (001a0000, 0037a780 e um trecho em 0078xxxx): a descoberta e feita por
+# tools/ps2rc_functions.py e entregue pronta em functions.pkl. Aqui fica a faixa principal.
+code = [0x0037a780, 0x0076a780]
+data_end = 0x00808700
+bss_end = 0x0084ea80
+ram_end_psp = 0x02000000
+
+[overlays]
+scheme = "mwo3"
+window = [0x00845480, 0x0084ea80]
+files = ["overlays/ov6.bin", "overlays/ov7.bin", "overlays/ov8.bin", "overlays/ov9.bin", "overlays/ov10.bin", "overlays/ov11.bin"]
+
+[runtime]
+main_loop = ""
+cfg = "ps2rc.cfg"
+psp_module = "PS2RC"
+
+[translate]
+# v5s4ksuhxm: o nivel do port de FFXII desde 12/2026 (acessos desalinhados juntos, VU0 e MMI em variaveis locais)
+variant = "v5s4ksuhxm"
+unit = "main"
+functions = "{work}/functions.pkl"
+non_abi = "{work}/non_abi.json"
+exempt = true
+overlays = true
+
+[build]
+translation = "{work}/trans_uhxm"
+hooks = "hooks.def"
+pkg_out = "{work}/psp"
+y_hdr = "mb,be"
+# exige XV_VSH na traducao uhxm; as outras sao as do port de FFXII. Iguais no PC e no Vita: os testes do PC valem para os dois
+y_gen = "-DXV_VSH -DRT_FZ255 -fsignaling-nans -fno-tree-slp-vectorize"
+# {work}/vu0: programas da VU0 em C, gerados por tools/convert_vu0.py a partir da copia propria
+sources = ["src", "{work}/vu0"]
+# funcoes que montam sozinhas um endereco de hardware (tools/ps2rc_translate.py --trapset); sem ela o Vita escreve na RAM
+trapset = "trapset.txt"
+# gerados por tools/Convert-Iop.ps1 a partir da copia propria
+iop_modules = ["AUDIO.IRX={work}/iop/scar_iop_audio.c", "CORE.IRX={work}/iop/scar_iop_core.c", "SDRDRV.IRX={work}/iop/scar_iop_sdrdrv.c"]
+
+[run]
+discmap = "{work}/disc/discmap.txt"
+out = "{work}/runs"
+
+[stage]
+files = []

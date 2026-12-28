@@ -1,0 +1,26 @@
+[
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "Indirect calls (virtual functions) are 14,700 a frame in a street: a shorter way for those of the main program.",
+  "old": "    if (rc_dcache[k].f && rc_dcache[k].a == a && rc_dcache[k].ov == ov) { rc_dcache[k].f(c); return; }\n",
+  "new": "    if (rc_dcache[k].f && rc_dcache[k].a == a && rc_dcache[k].ov == ov) { f = rc_dcache[k].f; goto near; }\n"
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "Indirect calls (virtual functions) are 14,700 a frame in a street: a shorter way for those of the main program.",
+  "old": "    hle_stat_dispatch_miss++;\n    rc_fn f;\n    if (ov >= 0) {",
+  "new": "    hle_stat_dispatch_miss++;\n    if (ov >= 0) {"
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "Indirect calls (virtual functions) are 14,700 a frame in a street: a shorter way for those of the main program.",
+  "old": "void rc_dispatch(R5900Ctx *c, uint32_t a)\n{\n    int32_t ov =",
+  "new": "/* (scarface pack) in front of it, for the main program alone: its functions never change, so the address is all there is to compare. 14,700 calls a frame in a\n   street. Slot 0 starts with an address no function has: 0 is not to be found there. The slots are another 4096, so that fewer addresses fight for one */\n#define RC_NEAR 4096\nint hle_x_opt(const char *name, int def);                              /* --x_dispatch 0: nothing goes into it, all by the old way */\nstatic struct { uint32_t a; rc_fn f; } rc_near[RC_NEAR] = {{1, 0}};\nstatic void rc_dispatch_far(R5900Ctx *c, uint32_t a);\nvoid rc_dispatch(R5900Ctx *c, uint32_t a)\n{\n    const unsigned k = ((a >> 2) ^ (a >> 14)) & (RC_NEAR - 1);\n    if (__builtin_expect(rc_near[k].a == a, 1)) { rc_near[k].f(c); return; }\n    rc_dispatch_far(c, a);\n}\nstatic __attribute__((noinline)) void rc_dispatch_far(R5900Ctx *c, uint32_t a)\n{\n    rc_fn f;\n    int32_t ov ="
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "Indirect calls (virtual functions) are 14,700 a frame in a street: a shorter way for those of the main program.",
+  "old": "    rc_dcache[k].f = f;\n    f(c);",
+  "new": "    rc_dcache[k].f = f;\nnear:;\n    static int near_on = -1;\n    if (near_on < 0) near_on = hle_x_opt(\"dispatch\", 1);\n    if (near_on && a - rc_overlay_lo >= rc_overlay_hi - rc_overlay_lo) { k = ((a >> 2) ^ (a >> 14)) & (RC_NEAR - 1); rc_near[k].f = f; rc_near[k].a = a; }\n    f(c);"
+ }
+]

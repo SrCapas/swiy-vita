@@ -1,0 +1,230 @@
+[
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "        t->c.ram_mask = HLE_RAM_SIZE - 1;\n",
+  "new": "        t->c.ram_mask = HLE_RAM_SIZE - 1;\n#ifdef SCAR_BESIDE\n        t->c.marks = hle_marks; t->c.backedges = &hle_backedge_of[0]; t->c.near = rc_near_of[0];\n#endif\n"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    c->ram_mask = HLE_RAM_SIZE - 1;\n    c->r[4]",
+  "new": "    c->ram_mask = HLE_RAM_SIZE - 1;\n#ifdef SCAR_BESIDE\n    c->marks = hle_marks; c->backedges = &hle_backedge_of[0]; c->near = rc_near_of[0];\n#endif\n    c->r[4]"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "            ic->ram_mask = HLE_RAM_SIZE - 1;\n",
+  "new": "            ic->ram_mask = HLE_RAM_SIZE - 1;\n#ifdef SCAR_BESIDE\n            ic->marks = hle_marks; ic->backedges = &hle_backedge_of[0]; ic->near = rc_near_of[0];\n#endif\n"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    intr_ctx.ram_mask = HLE_RAM_SIZE - 1;\n",
+  "new": "    intr_ctx.ram_mask = HLE_RAM_SIZE - 1;\n#ifdef SCAR_BESIDE\n    hle_marks = hle_marks_of + 256 - ((uintptr_t)hle_ram >> 8);\n    t->c.marks = intr_ctx.marks = hle_marks; t->c.backedges = intr_ctx.backedges = &hle_backedge_of[0]; t->c.near = intr_ctx.near = rc_near_of[0];\n#endif\n"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "extern uint8_t *hle_ram;",
+  "new": "#ifdef SCAR_BESIDE\nextern uint8_t hle_marks_of[], *hle_marks_at[3];\n#define hle_marks hle_marks_at[hle_side()]\nstatic inline void hle_note(uint8_t *m, uintptr_t p, uintptr_t n)      /* a bit for each line of 32 bytes: tools/mark_stores.py */\n{\n    if (!n) return;\n    const uintptr_t last = p + n - 1;\n    const uint32_t from = 255u << (p >> 5 & 7), to = 255u >> (7 - (last >> 5 & 7));\n    uintptr_t k = p >> 8;\n    if (k == last >> 8) { m[k] |= (uint8_t)(from & to); return; }\n    m[k++] |= (uint8_t)from;\n    while (k < last >> 8) m[k++] = 255;\n    m[k] |= (uint8_t)to;\n}\n#define HLE_NOTE(p, n) hle_note(hle_marks, (uintptr_t)(p), (uintptr_t)(n))\nextern uint8_t *hle_ram_of[3], *hle_spr_of[3];\n#define hle_ram hle_ram_of[hle_side()]\n#define hle_spr hle_spr_of[hle_side()]\n#define hle_backedge_count hle_backedge_of[hle_side()]\nvoid scar_beside_settle(void);           /* the game's side is about to touch what the picture's uses: it waits for that */\n#else\n#define HLE_NOTE(p, n) ((void)0)\nextern uint8_t *hle_ram;\n#endif"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "extern uint8_t *hle_spr;  ",
+  "new": "#ifndef SCAR_BESIDE\nextern uint8_t *hle_spr;\n#endif\n                         "
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "extern HleThread *hle_cur;          /* running guest thread (never NULL after boot) */\nextern int hle_in_intr;             /* executing an interrupt handler / alarm callback */",
+  "new": "#ifdef SCAR_BESIDE\nextern HleThread *hle_cur_of[3];\nextern int hle_in_intr_of[3];\n#define hle_cur hle_cur_of[hle_side()]\n#define hle_in_intr hle_in_intr_of[hle_side()]\n#else\nextern HleThread *hle_cur;          /* running guest thread (never NULL after boot) */\nextern int hle_in_intr;             /* executing an interrupt handler / alarm callback */\n#endif"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "extern uint64_t hle_vtime;           /* EE cycles since boot (deterministic virtual time) */\nextern uint64_t hle_frame;           /* VBlank-start count */",
+  "new": "#ifdef SCAR_BESIDE\nextern uint64_t hle_vtime_of[3], hle_frame_of[3];\n#define hle_vtime hle_vtime_of[hle_side()]\n#define hle_frame hle_frame_of[hle_side()]\n#else\nextern uint64_t hle_vtime;           /* EE cycles since boot (deterministic virtual time) */\nextern uint64_t hle_frame;           /* VBlank-start count */\n#endif"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "extern uint32_t hle_intc_stat, hle_intc_mask, hle_dmac_stat;  /* D_STAT: CIS bits 0-9, CIM bits 16-25 */",
+  "new": "#ifdef SCAR_BESIDE\nextern uint32_t hle_intc_stat_of[3], hle_intc_mask, hle_dmac_stat_of[3];\n#define hle_intc_stat hle_intc_stat_of[hle_side()]\n#define hle_dmac_stat hle_dmac_stat_of[hle_side()]\n#else\nextern uint32_t hle_intc_stat, hle_intc_mask, hle_dmac_stat;  /* D_STAT: CIS bits 0-9, CIM bits 16-25 */\n#endif"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "extern uint32_t hle_gs_csr;",
+  "new": "#ifdef SCAR_BESIDE\nextern uint32_t hle_gs_csr_of[3];\n#define hle_gs_csr hle_gs_csr_of[hle_side()]\n#else\nextern uint32_t hle_gs_csr;\n#endif"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "        if (o < hle_ram_end) hle_ram_written_hook((uint32_t)o, n);\n    }\n",
+  "new": "        if (o < hle_ram_end) hle_ram_written_hook((uint32_t)o, n);\n    }\n    if ((uintptr_t)p - (uintptr_t)hle_ram < HLE_RAM_SIZE) HLE_NOTE(p, n);\n"
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "static inline void sw_(uint32_t a, uint32_t v) { ",
+  "new": "static inline void sw_(uint32_t a, uint32_t v) { HLE_NOTE(hle_ram + (a & (HLE_RAM_SIZE - 1)), 1); "
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "static inline void sh_(uint32_t a, uint16_t v) { ",
+  "new": "static inline void sh_(uint32_t a, uint16_t v) { HLE_NOTE(hle_ram + (a & (HLE_RAM_SIZE - 1)), 1); "
+ },
+ {
+  "file": "hle/core/hle.h",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "static inline void sb_(uint32_t a, uint8_t v) { ",
+  "new": "static inline void sb_(uint32_t a, uint8_t v) { HLE_NOTE(hle_ram + (a & (HLE_RAM_SIZE - 1)), 1); "
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint8_t *hle_ram;",
+  "new": "#ifdef SCAR_BESIDE\nuint8_t *hle_ram_of[3];\n#else\nuint8_t *hle_ram;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint8_t *hle_spr;",
+  "new": "#ifdef SCAR_BESIDE\nuint8_t *hle_spr_of[3];\n#else\nuint8_t *hle_spr;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    if (a < hle_ram_end && a + n <= hle_ram_end) return hle_ram + a;\n    uint32_t p = a & 0x1FFFFFFFu; ",
+  "new": "    if (a < hle_ram_end && a + n <= hle_ram_end) { HLE_NOTE(hle_ram + a, n); return hle_ram + a; }\n    uint32_t p = a & 0x1FFFFFFFu; "
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "static struct { uint32_t a; int32_t ov; rc_fn f; } rc_dcache[RC_DCACHE];",
+  "new": "#ifdef SCAR_BESIDE\nstatic struct { uint32_t a; int32_t ov; rc_fn f; } rc_dcache_of[3][RC_DCACHE];\n#define rc_dcache rc_dcache_of[(c->near - rc_near_of[0]) / RC_NEAR]\n#else\nstatic struct { uint32_t a; int32_t ov; rc_fn f; } rc_dcache[RC_DCACHE];\n#endif"
+ },
+ {
+  "file": "hle/core/hle_main.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "static struct { uint32_t a; rc_fn f; } rc_near[RC_NEAR] = {{1, 0}};",
+  "new": "#ifdef SCAR_BESIDE\nRcNear rc_near_of[3][RC_NEAR] = {{{1, 0}}, {{1, 0}}, {{1, 0}}};\n#define rc_near (c->near)\n#else\nstatic struct { uint32_t a; rc_fn f; } rc_near[RC_NEAR] = {{1, 0}};\n#endif"
+ },
+ {
+  "file": "hle/core/hle_sce.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    hle_stat_fast_memcpy++;",
+  "new": "    HLE_NOTE(hd, n);\n    hle_stat_fast_memcpy++;"
+ },
+ {
+  "file": "hle/core/hle_sce.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    hle_stat_fast_memset++;",
+  "new": "    HLE_NOTE(hd, n);\n    hle_stat_fast_memset++;"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "HleThread *hle_cur;\nint hle_in_intr;",
+  "new": "#ifdef SCAR_BESIDE\nHleThread *hle_cur_of[3];\nint hle_in_intr_of[3];\n#else\nHleThread *hle_cur;\nint hle_in_intr;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint64_t hle_vtime;\nuint64_t hle_frame;",
+  "new": "#ifdef SCAR_BESIDE\nuint64_t hle_vtime_of[3], hle_frame_of[3];\n#else\nuint64_t hle_vtime;\nuint64_t hle_frame;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint32_t hle_intc_stat, hle_intc_mask, hle_dmac_stat;",
+  "new": "#ifdef SCAR_BESIDE\nuint32_t hle_intc_stat_of[3], hle_intc_mask, hle_dmac_stat_of[3];\n#else\nuint32_t hle_intc_stat, hle_intc_mask, hle_dmac_stat;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "static uint32_t be_skipped;",
+  "new": "#ifdef SCAR_BESIDE\nstatic uint32_t be_skipped_of[3];\n#define be_skipped be_skipped_of[hle_side()]\n#else\nstatic uint32_t be_skipped;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint32_t hle_backedge_count;",
+  "new": "#ifdef SCAR_BESIDE\nuint32_t hle_backedge_of[3];\n#else\nuint32_t hle_backedge_count;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_sched.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    hle_vtime += cycles;\n    if (hle_rtpace_mode == 2",
+  "new": "    hle_vtime += cycles;\n#ifdef SCAR_BESIDE\n    if (hle_side()) return;                                   /* the game's side takes it over, with what is due by then */\n#endif\n    if (hle_rtpace_mode == 2"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint32_t hle_gs_csr;",
+  "new": "#ifdef SCAR_BESIDE\nuint32_t hle_gs_csr_of[3];\n#else\nuint32_t hle_gs_csr;\n#endif"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    mem_write(c, a, size, v);\n}\n\nvoid hle_mem_write(",
+  "new": "#ifdef SCAR_BESIDE\n    scar_beside_settle();\n#endif\n    mem_write(c, a, size, v);\n}\n\nvoid hle_mem_write("
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    return mem_read(c, a, size);\n}\n\nuint64_t hle_mem_read(",
+  "new": "#ifdef SCAR_BESIDE\n    scar_beside_settle();\n#endif\n    return mem_read(c, a, size);\n}\n\nuint64_t hle_mem_read("
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    d->d[0] = mem_read(c, a, 8);\n",
+  "new": "#ifdef SCAR_BESIDE\n    scar_beside_settle();\n#endif\n    d->d[0] = mem_read(c, a, 8);\n"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    if (c && !hle_in_intr) hle_safe_point(c, 50);\n    for (int i = 0; i < 2; i++)                      /* (scarface pack)",
+  "new": "#ifdef SCAR_BESIDE\n    scar_beside_settle();\n#endif\n    if (c && !hle_in_intr) hle_safe_point(c, 50);\n    for (int i = 0; i < 2; i++)                      /* (scarface pack)"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "    hle_plat_note_mmio(ra, a);\n    hle_stat_mmio++;\n    uint32_t pa = (a >> 28) >= 0xA ? a & 0x1FFFFFFFu : a;\n    if (pa >= 0x10005000u",
+  "new": "#ifdef SCAR_BESIDE\n    scar_beside_settle();\n#endif\n    hle_plat_note_mmio(ra, a);\n    hle_stat_mmio++;\n    uint32_t pa = (a >> 28) >= 0xA ? a & 0x1FFFFFFFu : a;\n    if (pa >= 0x10005000u"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "        switch (size) {\n        case 1: *p = (uint8_t)v; return;",
+  "new": "        HLE_NOTE(p, size);\n        switch (size) {\n        case 1: *p = (uint8_t)v; return;"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "{ hle_memtrap_fast++; memcpy(p, s, 16); return; }",
+  "new": "{ hle_memtrap_fast++; HLE_NOTE(p, 16); memcpy(p, s, 16); return; }"
+ },
+ {
+  "file": "hle/core/hle_mmio.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "        return vumem + (a - 0x11000000u);",
+  "new": "#ifdef SCAR_BESIDE\n        if (a - 0x11004000u < 0x1000u) return rt_vu0_mem + (a - 0x11004000u);\n#endif\n        return vumem + (a - 0x11000000u);"
+ },
+ {
+  "file": "runtime/r5900_rt.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint8_t *rt_vu0_mem;                    /* VU0 data memory (4 KB), set by the embedding */",
+  "new": "#ifdef SCAR_BESIDE\nuint8_t *rt_vu0_mem_of[3];\n#else\nuint8_t *rt_vu0_mem;                    /* VU0 data memory (4 KB), set by the embedding */\n#endif"
+ },
+ {
+  "file": "runtime/r5900_rt.c",
+  "why": "The picture's part beside the game's (src/scar_beside.c): each side has its own memory, clock and counts. Only with SCAR_BESIDE.",
+  "old": "uint32_t rt_vu1_top, rt_vu1_itop, rt_vu0_itop;",
+  "new": "#ifdef SCAR_BESIDE\nuint32_t rt_vu1_top, rt_vu1_itop, rt_vu0_itop_of[3];\n#else\nuint32_t rt_vu1_top, rt_vu1_itop, rt_vu0_itop;\n#endif"
+ }
+]

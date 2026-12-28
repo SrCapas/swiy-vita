@@ -1,0 +1,8 @@
+[
+ {
+  "file": "hle/core/hle_memcard.c",
+  "old": "    if (recovered) {                                       /* list again: names / sizes changed */",
+  "new": "    /* (scarface pack) a save whose last step, ~icon.sys -> icon.sys, never came: only in a save's own folder, with its file there and not empty */\n    if (dir > 0 && !strncmp(nodes[dir].name, \"BASLUS-21111-S\", 14)) {\n        int icon = 0, fresh = 0, data = 0;\n        for (int i = 0; i < n_lst; i++) {\n            if (lst[i].is_dir) continue;\n            if (!strcmp(lst[i].name, \"icon.sys\")) icon = 1;\n            else if (!strcmp(lst[i].name, \"~icon.sys\")) fresh = lst[i].size > 0;\n            else if (!strcmp(lst[i].name, nodes[dir].name)) data = lst[i].size > 0;\n        }\n        if (fresh && data && !icon) {\n            char from[400], to[400];\n            snprintf(from, sizeof from, \"%s~icon.sys\", hdir);\n            snprintf(to, sizeof to, \"%sicon.sys\", hdir);\n            const int r = hle_plat_mc_rename(from, to);\n            LOG(\"memcard: finished an old save in %s (%d)\\n\", hdir, r);\n            recovered++;\n        }\n    }\n    if (recovered) {                                       /* list again: names / sizes changed */",
+  "why": "saves made before z_card_count.json: the game writes ~icon.sys, counts it (the answer was 0) and only then renames it to icon.sys. Without that name it does not take the save. The save's own file is complete (it is staged), so the last step is done here, once, when the card is read"
+ }
+]

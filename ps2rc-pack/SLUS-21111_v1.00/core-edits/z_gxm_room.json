@@ -1,0 +1,26 @@
+[
+ {
+  "file": "hle/vita/hle_vita_gxm.c",
+  "old": "    ip.parameterBufferSize = SCE_GXM_DEFAULT_PARAMETER_BUFFER_SIZE;\n    if ((e = sceGxmInitialize(&ip)) < 0) FAIL(\"sceGxmInitialize\", e);",
+  "new": "    /* (scarface pack) x_gxmparam, in MB: where the GPU keeps the transformed triangles of a scene until it paints them. A busy street\n       of 1100 draws comes near the default 16 MB, and what does not fit makes it paint the scene in parts */\n    int pmb = hle_x_opt(\"gxmparam\", 48);\n    if (pmb < 1 || pmb > 96) pmb = 16;\n    ip.parameterBufferSize = (unsigned)pmb << 20;\n    e = sceGxmInitialize(&ip);\n    if (e < 0 && pmb != 16) {\n        LOG(\"GXM: no parameter buffer of %d MB (%08x): 16 MB\\n\", pmb, (unsigned)e);\n        ip.parameterBufferSize = SCE_GXM_DEFAULT_PARAMETER_BUFFER_SIZE;\n        pmb = 16;\n        e = sceGxmInitialize(&ip);\n    }\n    if (e < 0) FAIL(\"sceGxmInitialize\", e);\n    const unsigned rings = hle_x_opt(\"gxmrings\", 4) == 4 ? 4 : 1;     /* times the default sizes */\n    LOG(\"GXM: parameter buffer %d MB, ring buffers x %u\\n\", pmb, rings);",
+  "why": "more room for the geometry of a city street; --x_gxmparam 16 is the old size"
+ },
+ {
+  "file": "hle/vita/hle_vita_gxm.c",
+  "old": "    cp.vdmRingBufferMem = hle_gxm_mem_alloc(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW, SCE_GXM_DEFAULT_VDM_RING_BUFFER_SIZE, &uid);\n    cp.vdmRingBufferMemSize = SCE_GXM_DEFAULT_VDM_RING_BUFFER_SIZE;",
+  "new": "    cp.vdmRingBufferMem = hle_gxm_mem_alloc(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW, rings * SCE_GXM_DEFAULT_VDM_RING_BUFFER_SIZE, &uid);\n    cp.vdmRingBufferMemSize = rings * SCE_GXM_DEFAULT_VDM_RING_BUFFER_SIZE;",
+  "why": "room for the commands and uniforms of 1100 draws and more a frame"
+ },
+ {
+  "file": "hle/vita/hle_vita_gxm.c",
+  "old": "    cp.vertexRingBufferMem = hle_gxm_mem_alloc(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW, SCE_GXM_DEFAULT_VERTEX_RING_BUFFER_SIZE, &uid);\n    cp.vertexRingBufferMemSize = SCE_GXM_DEFAULT_VERTEX_RING_BUFFER_SIZE;",
+  "new": "    cp.vertexRingBufferMem = hle_gxm_mem_alloc(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW, rings * SCE_GXM_DEFAULT_VERTEX_RING_BUFFER_SIZE, &uid);\n    cp.vertexRingBufferMemSize = rings * SCE_GXM_DEFAULT_VERTEX_RING_BUFFER_SIZE;",
+  "why": "room for the commands and uniforms of 1100 draws and more a frame"
+ },
+ {
+  "file": "hle/vita/hle_vita_gxm.c",
+  "old": "    cp.fragmentRingBufferMem = hle_gxm_mem_alloc(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW, SCE_GXM_DEFAULT_FRAGMENT_RING_BUFFER_SIZE, &uid);\n    cp.fragmentRingBufferMemSize = SCE_GXM_DEFAULT_FRAGMENT_RING_BUFFER_SIZE;",
+  "new": "    cp.fragmentRingBufferMem = hle_gxm_mem_alloc(SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_NC_RW, rings * SCE_GXM_DEFAULT_FRAGMENT_RING_BUFFER_SIZE, &uid);\n    cp.fragmentRingBufferMemSize = rings * SCE_GXM_DEFAULT_FRAGMENT_RING_BUFFER_SIZE;",
+  "why": "room for the commands and uniforms of 1100 draws and more a frame"
+ }
+]

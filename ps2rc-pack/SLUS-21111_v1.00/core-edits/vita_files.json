@@ -1,0 +1,44 @@
+[
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "        sceIoRemove(VITA_DATA_DIR \"/run_prev.log\");\n        sceIoRename(VITA_DATA_DIR \"/run.log\", VITA_DATA_DIR \"/run_prev.log\");\n        SceUID t = sceIoOpen(VITA_DATA_DIR \"/run.log\", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);",
+  "new": "        SceDateTime d;\n        memset(&d, 0, sizeof d);\n        sceRtcGetCurrentClockLocalTime(&d);\n        sceIoMkdir(VITA_DATA_DIR \"/logs\", 0777);\n        snprintf(scar_log_path, sizeof scar_log_path, VITA_DATA_DIR \"/logs/%02d%02d-%02d%02d%02d.log\", d.month, d.day, d.hour, d.minute, d.second);\n        SceUID t = sceIoOpen(scar_log_path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);",
+  "why": "(scarface pack) a log of its own for every run, in ux0:data/scarfacewiy/logs: testers brought old ones"
+ },
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "    logf_ = fopen(VITA_DATA_DIR \"/run.log\", \"w\");",
+  "new": "    logf_ = fopen(scar_log_path, \"w\");",
+  "why": "(scarface pack) the same file"
+ },
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "static FILE *logf_;",
+  "new": "static FILE *logf_;\nstatic char scar_log_path[96];\nstatic const char *scar_args_path(void)                   /* a package may bring its own options */\n{\n    static const char *p;\n    if (!p) {\n        SceUID f = sceIoOpen(\"app0:args.txt\", SCE_O_RDONLY, 0);\n        if (f >= 0) sceIoClose(f);\n        p = f >= 0 ? \"app0:args.txt\" : VITA_DATA_DIR \"/args.txt\";\n    }\n    return p;\n}",
+  "why": "(scarface pack) the name of the run's log; app0:args.txt goes before the data folder's"
+ },
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "    FILE *f = fopen(VITA_DATA_DIR \"/args.txt\", \"r\");",
+  "new": "    FILE *f = fopen(scar_args_path(), \"r\");",
+  "why": "(scarface pack) options from the package"
+ },
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "SceUID fd = sceIoOpen(VITA_DATA_DIR \"/args.txt\", SCE_O_RDONLY, 0);",
+  "new": "SceUID fd = sceIoOpen(scar_args_path(), SCE_O_RDONLY, 0);",
+  "why": "(scarface pack) the same options, read early for the stack's size"
+ },
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "    fb_textf(7, code == 0 ? GREEN : RED, \"FINISHED (CODE %d). RESULTS IN UX0:DATA/PS2RC\", code);",
+  "new": "    fb_textf(7, code == 0 ? GREEN : RED, code == 0 ? \"THE GAME ENDED (CODE %d)\" : \"THE GAME STOPPED BY AN ERROR (CODE %d)\", code);\n    fb_textf(6, WHITE, \"LOG: %s\", scar_log_path);",
+  "why": "(scarface pack) the last screen names the log of this run, not a folder that is no longer used"
+ },
+ {
+  "file": "hle/vita/hle_vita.c",
+  "old": "    if (job[0]) fb_text(6, YELLOW, job);\n",
+  "new": "",
+  "why": "(scarface pack) job.txt is a leftover of the first speed tests in the testers' folders: its line said 'speed test, no picture' on the last screen"
+ }
+]

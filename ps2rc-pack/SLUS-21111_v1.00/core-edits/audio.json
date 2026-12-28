@@ -1,0 +1,62 @@
+[
+ {
+  "file": "audio/audio_stretch.h",
+  "old": "    uint32_t underruns;                       /* sounding -> starved transitions */\n",
+  "new": "    uint32_t underruns;                       /* sounding -> starved transitions */\n    uint32_t holds;                           /* (live) hops that went over old sound instead of falling silent */\n",
+  "why": "sound: a live delay: the queue follows how late the bursts come; a late one is stretched over instead of falling silent"
+ },
+ {
+  "file": "audio/audio_stretch.h",
+  "old": "    AsStats st;\n",
+  "new": "    AsStats st;\n    uint32_t live;                      /* 0: a fixed target; else the target follows how late the bursts come, this many frames at most */\n    uint32_t held;                      /* hops in a row that went over old sound for want of new */\n    uint32_t gap, gap_avg, late;        /* output frames since the last burst; their mean; the worst lateness lately */\n",
+  "why": "sound: a live delay: the queue follows how late the bursts come; a late one is stretched over instead of falling silent"
+ },
+ {
+  "file": "audio/audio_stretch.c",
+  "old": "#define AS_NT   (AS_CORR / AS_DEC)                /* compared points per candidate: 48 */\n",
+  "new": "#define AS_NT   (AS_CORR / AS_DEC)                /* compared points per candidate: 48 */\n#ifndef AS_ROOM\n#define AS_ROOM 256u                              /* the live target: input frames beyond one grain, and quarters of the lateness */\n#define AS_LATE 2u\n#define AS_HOLD 8u                                /* hops (85 ms) of old sound before silence */\n#endif\n",
+  "why": "sound: a live delay: the queue follows how late the bursts come; a late one is stretched over instead of falling silent"
+ },
+ {
+  "file": "audio/audio_stretch.c",
+  "old": "        a->p = p > 16u * AS_ONE ? 16u * AS_ONE : (uint32_t)p;\n    }\n",
+  "new": "        a->p = p > 16u * AS_ONE ? 16u * AS_ONE : (uint32_t)p;\n    }\n    /* a live target: what one grain needs, and as much real time as the bursts were late by lately (in input frames: slower play needs fewer) */\n    if (a->live) {\n        a->gap += elapsed;\n        a->late -= a->late / 1024u + (a->late != 0u);                /* half of it forgotten in 7 s */\n        if (a->idle_hops > AS_PAUSE) a->gap = 0;                      /* a pause is not lateness */\n        else {\n            const uint32_t late = a->gap > a->gap_avg ? a->gap - a->gap_avg : 0u;\n            if (a->gap_avg && late > a->late) a->late = late;\n            if (d) { a->gap_avg = a->gap_avg ? (a->gap_avg * 31u + a->gap) / 32u : a->gap; a->gap = 0; }\n        }\n        uint32_t room = AS_ROOM + a->late * AS_LATE / 4u;\n        if (a->p < AS_ONE) room = (uint32_t)(((uint64_t)room * a->p) >> 16);\n        a->target = AS_N + AS_SEEK + room;\n        if (a->target > a->live) a->target = a->live;\n    }\n",
+  "why": "sound: a live delay: the queue follows how late the bursts come; a late one is stretched over instead of falling silent"
+ },
+ {
+  "file": "audio/audio_stretch.c",
+  "old": "    if (a->playing && a->fill_low > 4u * a->target) cut = a->fill_low - a->target;\n",
+  "new": "    if (a->playing && a->fill_low > (a->live ? a->live : 4u * a->target) + (a->live ? a->target : 0u)) cut = a->fill_low - a->target;\n",
+  "why": "sound: a live delay: the queue follows how late the bursts come; a late one is stretched over instead of falling silent"
+ },
+ {
+  "file": "audio/audio_stretch.c",
+  "old": "    uint32_t s = stretch_of(a, fill);\n",
+  "new": "    uint32_t s = stretch_of(a, fill);\n    if (a->live) {\n        /* a late burst: at most a third of what is left goes in one hop; with nothing left the last sound is gone over again, for a while */\n        const uint32_t need = AS_N + AS_SEEK, left = fill > need ? fill - need : 0u;\n        const uint32_t slow = left < 384u ? a->smax : (uint32_t)(((uint64_t)(3u * AS_HOP) << 16) / left);\n        if (slow > s) s = slow > a->smax ? a->smax : slow;\n        if (fill >= need) a->held = 0;\n        else if (a->held < AS_HOLD) {\n            a->held++;\n            a->st.holds++;\n            a->nom -= need - fill;\n            fill = need;\n        }\n    }\n",
+  "why": "sound: a live delay: the queue follows how late the bursts come; a late one is stretched over instead of falling silent"
+ },
+ {
+  "file": "hle/vita/hle_vita_audio.c",
+  "old": "static int snd_out_mask, snd_seek_first = 1; ",
+  "new": "static int snd_live = 1;                                  /* --sndlive 0: the queue fixed at --sndlat (which else is its longest) */\nstatic int snd_out_mask, snd_seek_first = 1; ",
+  "why": "sound: --sndlive and its report"
+ },
+ {
+  "file": "hle/vita/hle_vita_audio.c",
+  "old": "    else if (!strcmp(a, \"--sndoutmask\"))",
+  "new": "    else if (!strcmp(a, \"--sndlive\")) snd_live = atoi(argv[++*i]);\n    else if (!strcmp(a, \"--sndoutmask\"))",
+  "why": "sound: --sndlive and its report"
+ },
+ {
+  "file": "hle/vita/hle_vita_audio.c",
+  "old": "    A.st.seek_first = snd_seek_first;\n",
+  "new": "    A.st.seek_first = snd_seek_first;\n    if (snd_live && hle_vita_snd_opt == 1) A.st.live = A.st.target;\n",
+  "why": "sound: --sndlive and its report"
+ },
+ {
+  "file": "hle/vita/hle_vita_audio.c",
+  "old": "    LOG(\"VITA snd: stretch search:",
+  "new": "    if (A.st.live) LOG(\"VITA snd: live delay: target now %u frames, late %u; %u hops over old sound\\n\", A.st.target, A.st.late, s->holds);\n    LOG(\"VITA snd: stretch search:",
+  "why": "sound: --sndlive and its report"
+ }
+]

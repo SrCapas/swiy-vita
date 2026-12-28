@@ -1,0 +1,20 @@
+[
+ {
+  "file": "ps2rc/pipeline/patch_rt_header.py",
+  "old": "\n\ndef main():\n    args = [a for a in sys.argv[1:] if not a.startswith(\"--\")]\n",
+  "new": "\n\ndef check_real_hw(text):\n    \"\"\"(scarface pack) check mode on the PC: a plain accessor that meets a hardware address is still noted by hle_alias_check\n    (its function belongs in the trap set of the Vita build) but then reaches the hardware model instead of low RAM, so\n    the PC build behaves like the console whatever the trap set lacks. Scratchpad and RAM mirrors keep the mask.\"\"\"\n    size = {\"b\": 1, \"h\": 2, \"w\": 4, \"d\": 8}\n    n = [0]\n\n    def one(m):\n        head, kind, ls, w, addr = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)\n        ctx = \"c\" if kind == \"rt\" else \"NULL\"\n        n[0] += 1\n        if w == \"q\":\n            act = \"hle_mem_%s128(%s, RT_HWA(%s) & ~15u, %s); return;\" % (\"read\" if ls == \"l\" else \"write\", ctx, addr, \"d\" if ls == \"l\" else \"s\")\n        elif ls == \"l\":\n            act = \"return (uint%d_t)hle_mem_read(%s, RT_HWA(%s), %d);\" % (8 * size[w], ctx, addr, size[w])\n        else:\n            act = \"hle_mem_write(%s, RT_HWA(%s), %d, v); return;\" % (ctx, addr, size[w])\n        return \"%s{ if (RT_HW(%s)) { hle_alias_check(%s); %s }\" % (head, addr, addr, act)\n    text = re.sub(r\"(static inline \\w+ +(rt|rm|rmb)_([ls])([bhwdq])\\([^)]*\\) )\\{ RT_CHK\\((a|b \\+ \\(uint32_t\\)o)\\);\", one, text)\n    if n[0] != 30:\n        raise SystemExit(\"patch_rt_header: check_real_hw: %d accessors found, 30 expected\" % n[0])\n    mark = \"void hle_alias_check(uint32_t a);\\n\"\n    if text.count(mark) != 1:\n        raise SystemExit(\"patch_rt_header: check_real_hw: hle_alias_check not declared exactly once\")\n    return text.replace(mark, mark + \"\"\"/* not RAM, a RAM mirror (0x2.., 0x3.., KSEG) or the scratchpad: a hardware address; KSEG1 names the same registers */\n#define RT_HWA(a) ((uint32_t)(a) >> 30 == 2u ? (uint32_t)(a) & 0x1FFFFFFFu : (uint32_t)(a))\nstatic inline int rt_is_hw(uint32_t a) { a = RT_HWA(a); return a >= 0x10000000u && a >> 29 != 1u && a - 0x70000000u >= 0x4000u; }\n#define RT_HW(a) (__builtin_expect((uint32_t)(a) >= hle_ram_end, 0) && rt_is_hw(a))\n\"\"\")\n\n\ndef main():\n    args = [a for a in sys.argv[1:] if not a.startswith(\"--\")]\n",
+  "why": "PC reference build: hardware accesses outside the trap set reach the hardware model (and are reported)"
+ },
+ {
+  "file": "ps2rc/pipeline/patch_rt_header.py",
+  "old": "    os.makedirs(os.path.dirname(dst) or \".\", exist_ok=True)\n    old = open(dst",
+  "new": "    if mode == \"check\" and maskbase:\n        text = check_real_hw(text)\n    os.makedirs(os.path.dirname(dst) or \".\", exist_ok=True)\n    old = open(dst",
+  "why": "calls the function above"
+ },
+ {
+  "file": "hle/host/hle_host.c",
+  "old": "    void *ra = __builtin_return_address(0);\n    for (int i = 0; i < alias_n; i++)",
+  "new": "    void *ra = __builtin_return_address(0);\n#ifdef _WIN32\n    {   /* (scarface pack) an accessor the compiler left out of line (rmb_lw ...): name the game function that called it */\n        extern int backtrace(void **buf, int n);\n        void *fr[8];\n        char nb[64];\n        int n = backtrace(fr, 8), at = 0;\n        while (at < n && fr[at] != ra) at++;\n        while (at + 1 < n) {\n            const char *s = pc_name(fr[at], nb, sizeof nb);\n            if (strncmp(s, \"rmb_\", 4) && strncmp(s, \"rm_\", 3) && strncmp(s, \"rt_\", 3)) break;\n            ra = fr[++at];\n        }\n    }\n#endif\n    for (int i = 0; i < alias_n; i++)",
+  "why": "--alias-report names the game function even when the accessor was compiled as a separate function"
+ }
+]

@@ -1,0 +1,20 @@
+[
+ {
+  "file": "hle/core/hle_memcard.c",
+  "old": "    while (maxent > 0) {\n        const char *ename;",
+  "new": "    const int only_count = maxent < 0;\n    while (only_count || maxent > 0) {\n        const char *ename;",
+  "why": "the game asks for the names of its saves with a maximum of -1: only their number, no table (the library, 0073dfa8, does not flush the table then either); the answer 0 made every save invisible, so nothing could be loaded"
+ },
+ {
+  "file": "hle/core/hle_memcard.c",
+  "old": "        put_entry(tbl + 64u * (uint32_t)count, ename, src);\n        count++;\n        maxent--;",
+  "new": "        if (!only_count) put_entry(tbl + 64u * (uint32_t)count, ename, src);\n        count++;\n        if (!only_count) maxent--;",
+  "why": "the game asks for the names of its saves with a maximum of -1: only their number, no table (the library, 0073dfa8, does not flush the table then either); the answer 0 made every save invisible, so nothing could be loaded"
+ },
+ {
+  "file": "hle/core/hle_memcard.c",
+  "old": "    mc_end(c, MCF_GETDIR, count, (uint64_t)count * 64);",
+  "new": "    mc_end(c, MCF_GETDIR, count, only_count ? 0 : (uint64_t)count * 64);",
+  "why": "the game asks for the names of its saves with a maximum of -1: only their number, no table (the library, 0073dfa8, does not flush the table then either); the answer 0 made every save invisible, so nothing could be loaded"
+ }
+]

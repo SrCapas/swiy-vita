@@ -1,0 +1,8 @@
+[
+    {
+        "new":  "    uint32_t r;                                                       /* exponent 255 \u003c=\u003e (x \u003c\u003c 1) \u003e 0xFEFFFFFF: no and, no temporary */\n    __asm__(\"cmp %1, %0, lsl #1\\n\\tit lo\\n\\tbfilo %0, %2, #0, #31\" : \"=r\"(r) : \"r\"(0xFEFFFFFFu), \"r\"(F_FMAX), \"0\"(x) : \"cc\");\n    return r;",
+        "why":  "(scarface pack) one instruction less for each float read; the same for all 2^32 values (checked)",
+        "old":  "    uint32_t t = x \u0026 0x7F800000u, r;\n    __asm__(\"cmp %1, #0x7f800000\\n\\tit eq\\n\\tbfieq %0, %2, #0, #31\" : \"=r\"(r) : \"r\"(t), \"r\"(F_FMAX), \"0\"(x) : \"cc\");\n    return r;",
+        "file":  "runtime/r5900_rt.h"
+    }
+]
