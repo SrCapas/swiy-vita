@@ -11,10 +11,10 @@ Not affiliated with or endorsed by the rights holders. No game files included: y
 <img alt="game data" src="https://img.shields.io/badge/game%20data-not%20included-red">
 </p>
 
-> [!WARNING]
-> **Version 1.0 has not run on a real PS Vita yet.** It was only checked on a PC. Test builds of the same port run on a real Vita: they boot, play the opening mission and the
-> open world, save and load. Version 1.0 differs from them: it has none of the game's functions rewritten by hand, and it has newer fixes. Expect bugs, and please report them.
-> **Frame rate:** not measured for 1.0. The last test build, with the CapUnlocker plugin, averaged about 28 FPS in the mansion and 27 in the city, with drops to 23.
+> [!NOTE]
+> **Version 1.0 runs on a real PS Vita** (one test of about 12 minutes on 28 December 2026: menus, the mansion mission, driving and the city).
+> **Frame rate in that test**, at 444 MHz with the CapUnlocker plugin: 30 FPS in most of the mansion, about 28 in busy streets, with short drops in shoot-outs and while a place loads.
+> That test showed the picture flickering for one frame now and then. The cause was found and fixed afterwards; the fix has been checked on a PC, not on the Vita yet.
 > Nobody has played the whole story on a Vita yet, so later missions may have bugs.
 
 > [!IMPORTANT]
@@ -23,14 +23,14 @@ Not affiliated with or endorsed by the rights holders. No game files included: y
 
 ## Status
 
-As of 28 December 2026. A ✅ comes from the test builds on one real PS Vita (444 MHz), **not from version 1.0 itself**.
+As of 28 December 2026. A ✅ comes from tests on one real PS Vita (444 MHz), most of them with the test builds before 1.0.
 ✅ seen working on the Vita · 🟡 works in part, or not confirmed on the Vita yet · 💻 checked on a PC only, **never ran on a Vita** · ❌ known bug
 
 | Part | Status |
 |---|---|
 | Boot, menus, cutscenes, first mission (mansion) | ✅ |
 | Open world (Miami) | 🟡 playable, slow in busy streets |
-| Frame rate | 🟡 below 30 in many places, see below |
+| Frame rate | 🟡 30 in most of the mansion, about 28 in busy streets, see below |
 | Music, speech and sound effects | ✅ |
 | Native GPU drawing (GXM), 960×544 widescreen | ✅ |
 | World textures, characters, cars | 🟡 almost everything right on the Vita; see the known bugs below |
@@ -73,12 +73,15 @@ Mission characters, enemies and the police are never cut. To choose by yourself,
 
 ### Speed
 
-| Where | Average FPS, last test build, on a Vita with CapUnlocker |
-|---|---|
-| Mansion | about 28 |
-| City | about 27, with drops to 23 |
+Version 1.0 on a real PS Vita, 444 MHz, with CapUnlocker (28 December 2026, one session of 700 seconds of play):
 
-These are **not** numbers of version 1.0, which has not been measured on a Vita.
+| | Result |
+|---|---|
+| Whole session, loading included | 28.1 FPS on average |
+| Middle frame of the session | 33.3 ms (30 FPS) |
+| Mansion | 30 FPS most of the time; 5-second stretches down to about 22 in shoot-outs |
+| Busy streets | about 28 FPS; 5-second stretches down to about 27 |
+| While a new place loads | drops well below that for a moment |
 
 The goal is a solid 30 FPS at 444 MHz. It is not reached yet. The one thing that changes for it is how many people and cars are on the street; no effect of the original is removed. What takes the time and what is planned: [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 

@@ -620,7 +620,10 @@ void GUEST_FN(scar_beside_world)(R5900Ctx *c);
 HLE_FN(scar_beside_world)
 {
     const int side = hle_side(), first = own2 && side && !entry[side];
-    if (first) entry[side] = scene[side] = c->r[29].w[0];
+    if (first) {
+        entry[side] = scene[side] = c->r[29].w[0];
+        late_next[side] = 0;                                  /* a hand that was cut at 004f7d40 left it set: the next late cut came far too early, and most of that picture was missing */
+    }
     GUEST_FN(scar_beside_world)(c);
     if (first) entry[side] = 1;
 }

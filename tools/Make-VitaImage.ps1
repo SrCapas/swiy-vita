@@ -33,7 +33,7 @@ function Pack([string]$vpk, [string]$dir, [string]$title, [string]$name, [string
     [IO.File]::ReadAllText("$dir\build_id.txt").Trim()
 }
 # a versao oficial: abre como o disco, sem botoes automaticos e sem limite de tempo (2000000000 s = nunca). As outras sao de teste
-$oficial = Pack 'scarface.vpk' "$R\out\ps2rc\build-vita-lto" 'SCRF21110' 'SWIY Vita' "$igual --paced 1 --max-seconds 2000000000 --input live --overlay -1 --native-gloss 0 --native-wide 1 --native-layer 1 --gpu-half 1 --cd-async 2 --native-rage 1 --native-sea 1 --native-sharp 8 --gpu-cuts 7 --beside 2 --beside-halves 1 --beside-seen 1 --sndsimd 3"
+$oficial = Pack 'scarface.vpk' "$R\out\ps2rc\build-vita-lto" 'SCRF21110' 'SWIY Vita' "$igual --paced 1 --max-seconds 2000000000 --input live --overlay -1 --native-wide 1 --gpu-half 1 --cd-async 2 --native-rage 1 --native-sea 1 --native-sharp 8 --gpu-cuts 7 --beside 2 --beside-halves 1 --beside-seen 1 --sndsimd 3"
 if ($SoJogo) {
     $texto = @"
 SWIY VITA   (montagem $oficial, feita do seu proprio disco)
