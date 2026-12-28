@@ -23,24 +23,24 @@ Not affiliated with or endorsed by the rights holders. No game files included: y
 
 ## Status
 
-As of 28 December 2026. A ✅ comes from tests on one real PS Vita (444 MHz), most of them with the test builds before 1.0.
+As of 28 December 2026. A ✅ comes from tests on one real PS Vita (444 MHz), with 1.0 or with the test builds before it.
 ✅ seen working on the Vita · 🟡 works in part, or not confirmed on the Vita yet · 💻 checked on a PC only, **never ran on a Vita** · ❌ known bug
 
 | Part | Status |
 |---|---|
 | Boot, menus, cutscenes, first mission (mansion) | ✅ |
-| Open world (Miami) | 🟡 playable, slow in busy streets |
+| Open world (Miami) | ✅ playable, about 28 FPS in busy streets with CapUnlocker |
 | Frame rate | 🟡 30 in most of the mansion, about 28 in busy streets, see below |
 | Music, speech and sound effects | ✅ |
 | Native GPU drawing (GXM), 960×544 widescreen | ✅ |
 | World textures, characters, cars | 🟡 almost everything right on the Vita; see the known bugs below |
 | MUSIC menu of the phone, which stopped the game with code 3 | 💻 fixed, checked on a PC only |
-| Black sunshades at the pool, trees and stains on the ground that lost pieces | 💻 fixed, checked on a PC only |
-| Giant shadow on the mansion's stairs, countdown that vanished with Rage on, "The Road to Sosa" title out of place | 💻 fixed, checked on a PC only |
+| Black sunshades at the pool, trees and stains on the ground that lost pieces | ✅ fixed, not seen again on the Vita with 1.0 |
+| Giant shadow on the mansion's stairs, countdown that vanished with Rage on, "The Road to Sosa" title out of place | ✅ fixed, not seen again on the Vita with 1.0 |
 | Large map's legend (START) | 🟡 checked on a PC only |
 | Blood on clothes | ✅ |
 | Character, car and building shadows | 🟡 mostly right on the Vita |
-| Shadow fixes: bands inside car shadows (a texture that jumped across the screen), stains on walls, boxes and bins lit from the wrong side | 💻 fixed, checked on a PC only |
+| Shadow fixes: bands inside car shadows (a texture that jumped across the screen), stains on walls, boxes and bins lit from the wrong side | ✅ fixed, not seen again on the Vita with 1.0 |
 | Rage mode effect, sea and water | ✅ |
 | Reflections on car paint | ❌ not there yet |
 | Minimap, health, weapon and money in the corners | ✅ |
@@ -51,11 +51,12 @@ As of 28 December 2026. A ✅ comes from tests on one real PS Vita (444 MHz), mo
 | Vita buttons and pictures instead of the DualShock 2 in tutorials and messages | ✅ |
 | Optional gyro aiming, 5 sensitivity levels | ✅ |
 | Missions after the first one, islands, whole story | 🟡 not tested |
-| People and cars on the street | 💻 as full as on the PS2 with the extra-core plugin or overclocking; thinner without them, see below |
+| People and cars on the street | ✅ full with the extra-core plugin; 💻 thinner without it or overclocking, checked on a PC only, see below |
 
 ### Known bugs
 
 - **Rare crash (we know about it and are working on it):** in one session the game closed by itself during a fight with Rage on, after the mission with the tiger, with exit code 3. It did not happen again when the same version was played a second time, and it has not been reproduced on a PC yet; the cause is not known. Save often. If it happens to you, please open an issue with the `.log` from `ux0:data/scarfacewiy/logs/`.
+- When you leave the combat training tutorial, "Yes" and "No" are drawn outside their box.
 - The reflection in the hotel's windows is darker than on the PS2.
 - Below 30 FPS the game runs in slow motion: its clock follows the frames.
 
