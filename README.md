@@ -34,10 +34,10 @@ As of 28 December 2026. A ✅ comes from tests on one real PS Vita (444 MHz), wi
 | Music, speech and sound effects | ✅ |
 | Native GPU drawing (GXM), 960×544 widescreen | ✅ |
 | World textures, characters, cars | 🟡 almost everything right on the Vita; see the known bugs below |
-| MUSIC menu of the phone, which stopped the game with code 3 | 💻 fixed, checked on a PC only |
+| MUSIC menu of the phone, which stopped the game with code 3 | ✅ fixed, opens on the Vita |
 | Black sunshades at the pool, trees and stains on the ground that lost pieces | ✅ fixed, not seen again on the Vita with 1.0 |
 | Giant shadow on the mansion's stairs, countdown that vanished with Rage on, "The Road to Sosa" title out of place | ✅ fixed, not seen again on the Vita with 1.0 |
-| Large map's legend (START) | 🟡 checked on a PC only |
+| Large map's legend (START) | ✅ |
 | Blood on clothes | ✅ |
 | Character, car and building shadows | 🟡 mostly right on the Vita |
 | Shadow fixes: bands inside car shadows (a texture that jumped across the screen), stains on walls, boxes and bins lit from the wrong side | ✅ fixed, not seen again on the Vita with 1.0 |
