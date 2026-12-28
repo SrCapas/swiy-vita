@@ -14,7 +14,7 @@ Not affiliated with or endorsed by the rights holders. No game files included: y
 > [!NOTE]
 > **Version 1.0 runs on a real PS Vita** (one test of about 12 minutes on 28 December 2026: menus, the mansion mission, driving and the city).
 > **Frame rate in that test**, at 444 MHz with the CapUnlocker plugin: 30 FPS in most of the mansion, about 28 in busy streets, with short drops in shoot-outs and while a place loads.
-> That test showed the picture flickering for one frame now and then. The cause was found and fixed afterwards; the fix has been checked on a PC, not on the Vita yet.
+> That test showed the picture flickering for one frame now and then. The cause was found and fixed afterwards; with the fix, two more sessions were played on the Vita. In one of them the game closed by itself, see [Known bugs](#known-bugs).
 > Nobody has played the whole story on a Vita yet, so later missions may have bugs.
 
 > [!IMPORTANT]
@@ -55,6 +55,7 @@ As of 28 December 2026. A ✅ comes from tests on one real PS Vita (444 MHz), mo
 
 ### Known bugs
 
+- **Rare crash (we know about it and are working on it):** in one session the game closed by itself during a fight with Rage on, after the mission with the tiger, with exit code 3. It did not happen again when the same version was played a second time, and it has not been reproduced on a PC yet; the cause is not known. Save often. If it happens to you, please open an issue with the `.log` from `ux0:data/scarfacewiy/logs/`.
 - The reflection in the hotel's windows is darker than on the PS2.
 - Below 30 FPS the game runs in slow motion: its clock follows the frames.
 
